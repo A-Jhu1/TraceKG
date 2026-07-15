@@ -1,0 +1,43 @@
+"""Convert fused retrieval rows into LLM-ready evidence packets."""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def build_evidence_packet(fused_item: dict[str, Any]) -> dict[str, Any]:
+    item = fused_item.get("item") or {}
+    return {
+        "claim_id": item.get("claim_id") or fused_item.get("claim_id"),
+        "source_guideline": item.get("source_guideline"),
+        "source_year": item.get("source_year"),
+        "source_statement_id": item.get("source_statement_id"),
+        "source_section": item.get("source_section"),
+        "claim_type": item.get("claim_type"),
+        "claim_text": item.get("claim_text"),
+        "valid_status": item.get("valid_status"),
+        "assertions": item.get("assertions", []),
+        "conditions": item.get("conditions", []),
+        "condition_groups": item.get("condition_groups", []),
+        "matched_assertions": item.get("matched_assertions", []),
+        "scoped_conditions": item.get("scoped_conditions", []),
+        "scoped_condition_groups": item.get("scoped_condition_groups", []),
+        "entity_names": item.get("entity_names", []),
+        "lineage_id": item.get("lineage_id"),
+        "temporal": item.get("temporal"),
+        "evolution_evidence": item.get("evolution_evidence"),
+        "C_current": fused_item.get("C_current", item.get("C_current")),
+        "rrf_score": fused_item.get("rrf_score"),
+        "condition_score": fused_item.get("condition_score"),
+        "version_score": fused_item.get("version_score"),
+        "temporal_score": fused_item.get("temporal_score", item.get("temporal_score")),
+        "temporal_condition_score": fused_item.get(
+            "temporal_condition_score", item.get("temporal_condition_score")
+        ),
+        "final_score": fused_item.get("final_score"),
+        "source_ranks": fused_item.get("source_ranks", {}),
+    }
+
+
+def build_packets(fused_results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [build_evidence_packet(row) for row in fused_results]

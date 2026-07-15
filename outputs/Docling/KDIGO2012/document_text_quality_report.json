@@ -1,0 +1,28 @@
+{
+  "total_statements": 4,
+  "statements_with_risks": 4,
+  "risk_type_counts": {
+    "malformed_numeric_range": 1,
+    "missing_numeric_threshold": 2,
+    "potential_operator_digit_confusion": 1
+  },
+  "source_summary": {
+    "docling": {
+      "blocks_found": 4,
+      "statements_with_numeric_tokens": 4,
+      "statements_with_additional_numeric_tokens": 4
+    },
+    "mineru": {
+      "blocks_found": 3,
+      "statements_with_numeric_tokens": 3,
+      "statements_with_additional_numeric_tokens": 3
+    },
+    "pymupdf": {
+      "blocks_found": 4,
+      "statements_with_numeric_tokens": 2,
+      "statements_with_additional_numeric_tokens": 2
+    }
+  },
+  "direct_replacement_recommended": false,
+  "recommended_use": "Use Docling/MinerU/PyMuPDF as reference sources for numeric OCR audit; keep the structured guideline JSON as canonical input unless a row is reviewed."
+}

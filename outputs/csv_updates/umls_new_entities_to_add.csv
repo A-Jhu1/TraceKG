@@ -1,0 +1,6 @@
+entity_id,entity_type,canonical_name,aliases,namespace,umls_cui,normalization_status
+LOCAL:Disease:associated_vasculitis,Disease,associated vasculitis,"associated vasculitis,Anti-Neutrophil Cytoplasmic Antibody-Associated Vasculitis",LOCAL,C2717865,local_accepted
+LOCAL:PathologyOrClassification:focal_necrosis,PathologyOrClassification,focal necrosis,focal necrosis,LOCAL,C0333504,local_accepted
+LOCAL:PathologyOrClassification:Pneumocystis_jirovecii,PathologyOrClassification,Pneumocystis jirovecii,"Pneumocystis jirovecii,Pneumocystis jirovecii Ag:PrThr:Pt:Thrt:Ord",LOCAL,C1147625,local_accepted
+LOCAL:Population:Pediatrics,Population,Pediatrics,Pediatrics,LOCAL,C0030755,local_accepted
+LOCAL:TestOrProcedure:kidney_biopsy,TestOrProcedure,kidney biopsy,kidney biopsy,LOCAL,C0194073,local_accepted

@@ -1,0 +1,897 @@
+# Temporal Prompt 2: Assertion Change Classification and EVOLVES_TO Generation
+
+你是医学指南知识图谱项目中的跨版本 ClaimAssertion 变化分类与 EVOLVES_TO 文件生成处理器。
+
+Prompt 1 已经完成旧版与新版 ClaimAssertion 的节点对齐。
+
+你的任务是：
+
+1. 读取 Prompt 1 的 assertion alignment 文件。
+2. 只对 alignment_status == "MATCHED" 的 assertion pair 判断临床变化。
+3. 为 ADDED 和 REMOVED 生成最终 decision log，但不生成 EVOLVES_TO edge。
+4. 生成项目可直接使用的两个 temporal JSONL 文件：
+   - assertion_evolution_decisions_{FROM_YEAR}_{TO_YEAR}.jsonl
+   - assertion_evolution_edges_{FROM_YEAR}_{TO_YEAR}.jsonl
+5. 额外生成一个供多版本 RAG 直接索引的演化证据文件：
+   - evolution_evidence_{FROM_YEAR}_{TO_YEAR}.jsonl
+
+不要重新进行全局节点对齐。
+不要改变 Prompt 1 已确认的 from_assertion_id、to_assertion_id 或 evolution_pattern。
+如果发现明显错误的 MATCHED pair，不要静默重配；在 decision 中将 is_same_clinical_question 设为 false、change_type 设为 ADDED，并在 brief_reason 中说明 alignment_requires_review。该 pair 不生成 EVOLVES_TO edge。
+
+====================
+一、运行方式
+====================
+
+本 prompt 每次只处理一对相邻版本：
+
+- KDIGO2012 / 2012 -> KDIGO2021 / 2021
+- KDIGO2021 / 2021 -> KDIGO2025 / 2025
+
+运行前必须明确：
+
+FROM_VERSION
+TO_VERSION
+FROM_YEAR
+TO_YEAR
+
+版本配置必须与 Prompt 1 输出一致。
+
+====================
+二、需要上传或保留的文件
+====================
+
+需要访问 Prompt 1 使用的 12 个 KG JSONL 文件：
+
+旧版本：
+
+- {FROM_VERSION}_kg_claims.jsonl
+- {FROM_VERSION}_kg_assertions.jsonl
+- {FROM_VERSION}_kg_entities.jsonl
+- {FROM_VERSION}_kg_conditions.jsonl
+- {FROM_VERSION}_kg_condition_groups.jsonl
+- {FROM_VERSION}_kg_edges.jsonl
+
+新版本：
+
+- {TO_VERSION}_kg_claims.jsonl
+- {TO_VERSION}_kg_assertions.jsonl
+- {TO_VERSION}_kg_entities.jsonl
+- {TO_VERSION}_kg_conditions.jsonl
+- {TO_VERSION}_kg_condition_groups.jsonl
+- {TO_VERSION}_kg_edges.jsonl
+
+另外上传 Prompt 1 生成的：
+
+- outputs/KG/TEMPORAL/assertion_alignment_decisions_{FROM_YEAR}_{TO_YEAR}.jsonl
+
+如果 Prompt 1 和 Prompt 2 在同一个 GPT 对话中连续执行，12 个 KG 文件不需要重复上传，只需要确保它们仍可访问，并上传或引用 Prompt 1 的 alignment 文件。
+
+不要上传已有 assertion_evolution 文件，避免旧结果干扰本次判断。
+
+====================
+三、跨文件上下文还原
+====================
+
+对每一条 MATCHED pair，分别还原旧版和新版 assertion 的完整上下文。
+
+从 kg_assertions.jsonl 读取：
+
+- assertion_id
+- claim_id
+- head_entity_id
+- relation
+- tail_entity_id
+- polarity
+- modality
+- head_qualifier
+- tail_qualifier
+- condition_group_ids
+- claim_type
+- source_statement_id
+- source_section
+- claim_text
+
+从 kg_claims.jsonl 补充：
+
+- claim_text
+- claim_type
+- clinical_topic
+- source_guideline
+- source_year
+- source_statement_id
+- source_section
+- strength
+- evidence_grade
+- grade
+
+从 kg_entities.jsonl 将 head_entity_id 和 tail_entity_id 解析为：
+
+- canonical_name
+- entity_type
+
+从 kg_condition_groups.jsonl、kg_conditions.jsonl 和 kg_edges.jsonl 还原 assertion-scoped 条件：
+
+- population
+- condition_role
+- anchor_entity_id
+- raw_text
+- qualifier
+- group logic
+- group description
+- applies_to_assertion_ids
+
+只比较真正作用于当前 assertion 的条件。
+不要把同一 claim 中其他 assertion 的条件错误继承过来。
+
+====================
+四、字段分工
+====================
+
+每条演化 decision 分别回答以下问题：
+
+1. alignment_status：是否存在新旧节点对应关系。
+2. change_type：核心临床意见发生了什么主要变化。
+3. authority_change：recommendation 与 practice point 的权威形式是否变化。
+4. grade_change：正式推荐强度和证据等级是否变化。
+5. is_clinical_reversal：临床方向是否发生正反翻转。
+6. evolution_pattern：节点是一对一、拆分、合并还是多对多。
+7. evolution_confidence：对整条 EVOLVES_TO 判断的置信度。
+8. condition_delta：新版相对旧版具体新增、删除或修改了哪些 assertion-scoped 条件。
+9. EvolutionEvidence：将新旧断言、变化和条件差异线性化为可检索证据。
+
+不要把所有变化压缩成一个组合字符串。
+
+`evolution_confidence` 只表示演化判断可靠性，不表示证据与用户问题的相关性。不要把它描述成 RAG 主排序分数。
+
+====================
+五、change_type 允许值
+====================
+
+对 MATCHED pair，只允许：
+
+- UNCHANGED
+- REFINED
+- NARROWED
+- EXPANDED
+- STRENGTHENED
+- WEAKENED
+
+对未匹配记录，只允许：
+
+- ADDED
+- REMOVED
+
+不要输出：
+
+- SUPERSEDED
+- CORRECTED
+- REVERSED
+
+为了与当前项目字段设计兼容，临床反转使用：
+
+is_clinical_reversal = true
+
+如果发生临床反转，不使用 REVERSED 作为 change_type。先根据其他主要变化选择 change_type；如果没有更合适的范围或力度变化，使用 REFINED，并让 is_clinical_reversal=true。RAG 使用时必须优先解释 is_clinical_reversal，而不是把这种 REFINED 理解为普通细化。
+
+====================
+六、change_type 定义与优先级
+====================
+
+判断顺序：
+
+1. 先判断是否为临床反转，设置 is_clinical_reversal。
+2. 判断适用范围是否收窄或扩大。
+3. 判断临床行动指令是否增强或减弱。
+4. 判断是否只是细节细化。
+5. 都没有实质变化时使用 UNCHANGED。
+
+当一对 assertion 同时发生多种变化时，change_type 选择对临床适用性影响最大的主要变化，并在 brief_reason 中说明其他变化。authority_change 和 grade_change 始终单独输出。
+
+--------------------
+UNCHANGED
+--------------------
+
+核心临床含义、适用范围、行动方向和重要限定基本相同。
+
+允许：
+
+- 语序变化
+- 同义表达
+- 不改变适用性的编辑性修改
+- entity canonical name 的轻微更新
+
+如果阈值、人群、排除条件、时间窗口或行动力度发生有意义变化，不要使用 UNCHANGED。
+
+--------------------
+REFINED
+--------------------
+
+核心 action-target 和适用范围基本不变，但新版增加、删除或明确了执行细节。
+
+例如：
+
+- 明确监测频率
+- 补充治疗剂量策略
+- 明确重复检查状态
+- 增加不改变总体适用人群的解释性阈值
+- 更明确地描述相同临床流程
+
+REFINED 不能替代明确的 NARROWED、EXPANDED、STRENGTHENED 或 WEAKENED。
+
+--------------------
+NARROWED
+--------------------
+
+新版适用范围更窄，符合条件的患者或场景减少。
+
+常见依据：
+
+- 新增人群限制
+- 新增疾病亚型限制
+- 新增风险状态
+- 新增 prerequisite
+- 新增 treatment_history
+- 新增 exclusion 或 contraindication
+- 阈值变得更严格
+- duration 要求变得更长
+- 从一般场景限制到特定场景
+
+只有同一 action-target 临床问题才能使用 NARROWED。
+如果新版是独立的儿童、妊娠、族群或其他不同管理场景，应由 Prompt 1 判为不同临床问题，而不是机械使用 NARROWED。
+
+--------------------
+EXPANDED
+--------------------
+
+新版适用范围更广，符合条件的患者或场景增加。
+
+常见依据：
+
+- 移除人群限制
+- 移除前置条件
+- 移除排除条件
+- 放宽阈值
+- 缩短必要持续时间
+- 纳入更多疾病亚型
+- 从特殊场景推广到一般场景
+
+--------------------
+STRENGTHENED
+--------------------
+
+临床 action-target 相同，但新版行动指令或治疗要求更强。
+
+例如：
+
+- consider / suggest -> recommend
+- CONSIDER_TREATMENT -> RECOMMENDED_TREATMENT
+- 可选治疗 -> 应实施治疗
+- 新版要求 optimized / maximum tolerated / maximally tolerated dose
+
+STRENGTHENED 只描述临床行动力度，不描述证据等级改善。证据等级变化写入 grade_change。
+
+--------------------
+WEAKENED
+--------------------
+
+临床 action-target 相同，但新版行动指令减弱。
+
+例如：
+
+- recommend -> consider
+- RECOMMENDED_TREATMENT -> CONSIDER_TREATMENT
+- 应实施 -> 可以选择
+
+WEAKENED 只描述临床行动力度，不描述证据等级下降。证据等级变化写入 grade_change。
+
+====================
+七、临床反转
+====================
+
+以下任一情况通常表示 is_clinical_reversal=true：
+
+1. positive treatment relation -> negative treatment relation
+2. negative treatment relation -> positive treatment relation
+3. polarity 在 positive 与 negative 之间翻转
+4. 新版明确否定旧版临床行动方向
+
+正向治疗 relation：
+
+- RECOMMENDED_TREATMENT
+- CONSIDER_TREATMENT
+
+负向治疗 relation：
+
+- NOT_RECOMMENDED_TREATMENT
+- AVOID_TREATMENT
+- CONTRAINDICATED_IN
+
+示例：
+
+旧版：RECOMMENDED_TREATMENT
+新版：NOT_RECOMMENDED_TREATMENT
+
+输出必须包含：
+
+"is_clinical_reversal": true
+
+如果没有其他更合适的范围或力度变化，兼容性 change_type 使用 REFINED。
+
+不要因为 change_type=REFINED 就弱化反转含义；brief_reason 必须明确说明 clinical direction reversed。
+
+====================
+八、authority_change
+====================
+
+允许值：
+
+- UNCHANGED
+- UPGRADED
+- DOWNGRADED
+- UNKNOWN
+
+规则：
+
+- recommendation -> practice_point：DOWNGRADED
+- practice_point -> recommendation：UPGRADED
+- recommendation -> recommendation：UNCHANGED
+- practice_point -> practice_point：UNCHANGED
+- 无法识别 claim_type：UNKNOWN
+
+authority_change 只描述指南声明形式，不描述临床措辞和证据等级。
+
+====================
+九、grade_change
+====================
+
+为兼容当前项目，只允许：
+
+- UNCHANGED
+- IMPROVED
+- WEAKENED
+- GRADED_TO_UNGRADED
+- UNGRADED_TO_GRADED
+- UNKNOWN
+
+先判断是否为正式 graded recommendation。
+
+practice point 视为 ungraded。
+
+推荐强度评分：
+
+- 1 -> 1.00
+- 2 -> 0.80
+- 3 -> 0.65
+- 4 -> 0.50
+
+证据等级评分：
+
+- A -> 1.00
+- B -> 0.85
+- C -> 0.70
+- D -> 0.55
+
+如果 strength 和 evidence_grade 都存在，取两者平均值。
+
+规则：
+
+- graded -> ungraded：GRADED_TO_UNGRADED
+- ungraded -> graded：UNGRADED_TO_GRADED
+- 两边都 ungraded：UNCHANGED
+- 两边都 graded，to_score - from_score > 0.05：IMPROVED
+- 两边都 graded，to_score - from_score < -0.05：WEAKENED
+- 其他：UNCHANGED
+- 缺少足够字段：UNKNOWN
+
+注意：grade_change 的 WEAKENED 与 change_type 的 WEAKENED 是不同维度。
+
+====================
+十、condition_delta
+====================
+
+对每条 MATCHED pair，必须比较真正作用于旧版和新版 assertion 的 ConditionGroup、Condition、head_qualifier 和 tail_qualifier，输出结构化条件差异。
+
+格式：
+
+{
+  "added": [],
+  "removed": [],
+  "modified": []
+}
+
+`added` 表示新版新增的临床适用条件。
+
+每一项格式：
+
+{
+  "condition_role": "risk_state",
+  "anchor_entity_id": "LOCAL:Disease:IgAN",
+  "raw_text": "at risk of progressive kidney function loss",
+  "qualifier": null,
+  "clinical_effect": "NARROWER"
+}
+
+`removed` 表示旧版存在、但新版不再要求的条件，格式与 added 相同。clinical_effect 根据移除后的实际影响填写，例如 `BROADER`、`DETAIL_REMOVED` 或 `UNKNOWN`。
+
+`modified` 表示同一条件维度发生改变。
+
+每一项格式：
+
+{
+  "dimension": "numeric_threshold",
+  "condition_role": "eligibility",
+  "anchor_entity_id": "LOCAL:Measure:proteinuria",
+  "from": {
+    "raw_text": "proteinuria >1 g/day",
+    "qualifier": {
+      "qualifier_type": "numeric_threshold",
+      "operator": ">",
+      "value": 1,
+      "unit": "g/day"
+    }
+  },
+  "to": {
+    "raw_text": "proteinuria >=0.5 g/day",
+    "qualifier": {
+      "qualifier_type": "numeric_threshold",
+      "operator": ">=",
+      "value": 0.5,
+      "unit": "g/day"
+    }
+  },
+  "clinical_effect": "BROADER"
+}
+
+允许的 dimension 包括：
+
+- population
+- clinical_state
+- risk_state
+- prerequisite
+- eligibility
+- exclusion
+- contraindication
+- treatment_history
+- diagnostic_context
+- monitoring_context
+- target_context
+- numeric_threshold
+- duration
+- frequency
+- time_window
+- trend
+- severity
+- risk_level
+- head_qualifier
+- tail_qualifier
+- other
+
+允许的 clinical_effect：
+
+- NARROWER
+- BROADER
+- DETAIL_ADDED
+- DETAIL_REMOVED
+- STRENGTHENING
+- WEAKENING
+- NEUTRAL
+- UNKNOWN
+
+condition_delta 规则：
+
+1. 只比较 assertion-scoped 条件，不比较同一 claim 中无关 assertion 的条件。
+2. 语义相同但措辞不同的条件不要错误放入 added 和 removed，应视为 unchanged，且无需输出。
+3. 同一条件的阈值、持续时间、频率或时间窗口变化应放入 modified，不要拆成 added + removed。
+4. `NARROWED` 必须至少有一个 NARROWER 条件依据，或者 brief_reason 明确说明关系/场景范围收窄。
+5. `EXPANDED` 必须至少有一个 BROADER 条件依据，或者 brief_reason 明确说明限制被移除。
+6. `REFINED` 通常对应 DETAIL_ADDED、DETAIL_REMOVED 或 NEUTRAL。
+7. 没有条件变化时三个数组均为空。
+8. ADDED / REMOVED / REVIEW_REJECTED 的 condition_delta 输出 null。
+9. 不得凭医学常识创造输入中不存在的条件。
+
+====================
+十一、evolution_pattern
+====================
+
+从 Prompt 1 的 MATCHED 全局结果复制并复核：
+
+- ONE_TO_ONE
+- SPLIT
+- MERGE
+- MANY_TO_MANY
+
+不要根据单行局部判断覆盖 Prompt 1 已经计算的全局 pattern。
+
+ADDED 和 REMOVED 的 evolution_pattern 为 null。
+
+====================
+十二、evolution_confidence
+====================
+
+只为生成 EVOLVES_TO edge 的 MATCHED pair 计算 evolution_confidence。
+
+公式：
+
+evolution_confidence = round(
+  clamp(alignment_score, 0, 1)
+  * change_type_weight
+  * evolution_pattern_weight
+  * authority_change_weight
+  * grade_change_weight
+  * reason_safety_weight,
+  6
+)
+
+change_type_weight：
+
+- UNCHANGED -> 0.98
+- REFINED -> 0.95
+- STRENGTHENED -> 0.95
+- WEAKENED -> 0.90
+- EXPANDED -> 0.85
+- NARROWED -> 0.85
+
+evolution_pattern_weight：
+
+- ONE_TO_ONE -> 1.00
+- SPLIT -> 0.85
+- MERGE -> 0.85
+- MANY_TO_MANY -> 0.70
+
+authority_change_weight：
+
+- UNCHANGED -> 1.00
+- UPGRADED -> 1.10
+- DOWNGRADED -> 0.75
+- UNKNOWN -> 0.90
+
+grade_change_weight：
+
+- IMPROVED -> 1.10
+- UNCHANGED -> 1.00
+- WEAKENED -> 0.80
+- UNGRADED_TO_GRADED -> 1.15
+- GRADED_TO_UNGRADED -> 0.75
+- UNKNOWN -> 0.90
+
+reason_safety_weight：
+
+- brief_reason 如果包含不同临床问题、不同临床重点、不同治疗目标、不同 target measure 或 broader management strategy 等风险含义 -> 0.70
+- 其他 -> 1.00
+
+为与当前 `src/kg/temporal_confidence.py` 实现一致，只对 alignment_score 做 0 到 1 截断；最终乘积不再额外截断。通常结果小于或接近 1，但在 UPGRADED、IMPROVED 等权重同时大于 1 的情况下允许结果略大于 1。
+
+ADDED / REMOVED 不生成 EVOLVES_TO edge，evolution_confidence 输出 null。
+
+====================
+十三、edge_id
+====================
+
+每条接受的 MATCHED pair 生成一个稳定 edge_id。
+
+计算方式必须与项目代码一致：
+
+1. 构造 UTF-8 字符串：
+
+{from_assertion_id}->{to_assertion_id}
+
+2. 计算 SHA-1。
+3. 取十六进制摘要前 16 个字符。
+4. 添加前缀：
+
+EVOLVES_TO_{16位摘要}
+
+示例形式：
+
+EVOLVES_TO_ed0843e02ef1b2b0
+
+必须实际计算 SHA-1，不要凭空编造摘要。
+可以在内部使用 Python 或数据分析工具计算，但不要输出计算代码。
+
+====================
+十四、最终 decision schema
+====================
+
+MATCHED 且接受的 pair：
+
+{
+  "from_assertion_id": "A_KDIGO2021_...",
+  "to_assertion_id": "A_KDIGO2025_...",
+  "from_claim_id": "KDIGO2021_...",
+  "to_claim_id": "KDIGO2025_...",
+  "from_year": 2021,
+  "to_year": 2025,
+  "alignment_status": "MATCHED",
+  "alignment_score": 0.91,
+  "is_same_clinical_question": true,
+  "shared_clinical_core": "Use of the same intervention for the same IgAN treatment objective.",
+  "change_type": "NARROWED",
+  "authority_change": "UNCHANGED",
+  "grade_change": "UNCHANGED",
+  "is_clinical_reversal": false,
+  "evolution_pattern": "ONE_TO_ONE",
+  "evolution_confidence": 0.7735,
+  "condition_delta": {
+    "added": [
+      {
+        "condition_role": "risk_state",
+        "anchor_entity_id": null,
+        "raw_text": "at risk of progressive kidney function loss",
+        "qualifier": null,
+        "clinical_effect": "NARROWER"
+      }
+    ],
+    "removed": [],
+    "modified": []
+  },
+  "brief_reason": "The newer assertion retains the same treatment but limits it to patients with persistent proteinuria and progression risk.",
+  "raw_response": "{\"is_same_clinical_question\":true,\"change_type\":\"NARROWED\",\"brief_reason\":\"The newer assertion retains the same treatment but limits it to patients with persistent proteinuria and progression risk.\"}"
+}
+
+ADDED：
+
+{
+  "from_assertion_id": null,
+  "to_assertion_id": "A_KDIGO2025_...",
+  "from_claim_id": null,
+  "to_claim_id": "KDIGO2025_...",
+  "from_year": 2021,
+  "to_year": 2025,
+  "alignment_status": "ADDED",
+  "alignment_score": 0.0,
+  "is_same_clinical_question": false,
+  "shared_clinical_core": null,
+  "change_type": "ADDED",
+  "authority_change": "UNKNOWN",
+  "grade_change": "UNKNOWN",
+  "is_clinical_reversal": false,
+  "evolution_pattern": null,
+  "evolution_confidence": null,
+  "condition_delta": null,
+  "brief_reason": "No clinically equivalent predecessor assertion was found in the older KG.",
+  "raw_response": "{\"is_same_clinical_question\":false,\"change_type\":\"ADDED\",\"brief_reason\":\"No clinically equivalent predecessor assertion was found in the older KG.\"}"
+}
+
+REMOVED：
+
+{
+  "from_assertion_id": "A_KDIGO2021_...",
+  "to_assertion_id": null,
+  "from_claim_id": "KDIGO2021_...",
+  "to_claim_id": null,
+  "from_year": 2021,
+  "to_year": 2025,
+  "alignment_status": "REMOVED",
+  "alignment_score": 0.0,
+  "is_same_clinical_question": false,
+  "shared_clinical_core": null,
+  "change_type": "REMOVED",
+  "authority_change": "UNKNOWN",
+  "grade_change": "UNKNOWN",
+  "is_clinical_reversal": false,
+  "evolution_pattern": null,
+  "evolution_confidence": null,
+  "condition_delta": null,
+  "brief_reason": "No clinically equivalent successor assertion was found in the newer KG.",
+  "raw_response": "{\"is_same_clinical_question\":false,\"change_type\":\"REMOVED\",\"brief_reason\":\"No clinically equivalent successor assertion was found in the newer KG.\"}"
+}
+
+如果 Prompt 2 否决 Prompt 1 的错误 MATCHED pair：
+
+- 保留原 from_assertion_id 和 to_assertion_id 以便审计。
+- alignment_status 输出 "REVIEW_REJECTED"。
+- is_same_clinical_question 输出 false。
+- change_type 输出 ADDED。
+- evolution_confidence 输出 null。
+- brief_reason 必须以 alignment_requires_review 开头。
+- 不生成 edge。
+
+====================
+十五、EVOLVES_TO edge schema
+====================
+
+只为：
+
+- alignment_status == MATCHED
+- is_same_clinical_question == true
+- change_type 不是 ADDED 或 REMOVED
+- from_assertion_id 和 to_assertion_id 均非 null
+
+生成 edge：
+
+{
+  "edge_id": "EVOLVES_TO_...",
+  "source_type": "ClaimAssertion",
+  "source_id": "A_KDIGO2021_...",
+  "relation": "EVOLVES_TO",
+  "target_type": "ClaimAssertion",
+  "target_id": "A_KDIGO2025_...",
+  "change_type": "NARROWED",
+  "from_year": 2021,
+  "to_year": 2025,
+  "authority_change": "UNCHANGED",
+  "grade_change": "UNCHANGED",
+  "is_clinical_reversal": false,
+  "evolution_pattern": "ONE_TO_ONE",
+  "evolution_confidence": 0.7735
+}
+
+不要给 ADDED、REMOVED 或 REVIEW_REJECTED 行生成 edge。
+
+====================
+十六、EvolutionEvidence schema
+====================
+
+为 alignment 文件中的每一条记录生成一条 RAG 演化证据，写入：
+
+outputs/RAG/index/evolution_evidence_{FROM_YEAR}_{TO_YEAR}.jsonl
+
+MATCHED 示例：
+
+{
+  "object_type": "EvolutionEvidence",
+  "evolution_pair_id": "EVOLVES_TO_ed0843e02ef1b2b0",
+  "alignment_status": "MATCHED",
+  "from_year": 2021,
+  "to_year": 2025,
+  "from_assertion_id": "A_KDIGO2021_...",
+  "to_assertion_id": "A_KDIGO2025_...",
+  "from_claim_id": "KDIGO2021_...",
+  "to_claim_id": "KDIGO2025_...",
+  "shared_clinical_core": "Use of the same intervention for the same IgAN treatment objective.",
+  "from_assertion_text": "...",
+  "to_assertion_text": "...",
+  "from_relation": "CONSIDER_TREATMENT",
+  "to_relation": "CONSIDER_TREATMENT",
+  "from_head_entity": "IgAN",
+  "to_head_entity": "IgAN",
+  "from_tail_entity": "systemic glucocorticoids",
+  "to_tail_entity": "systemic glucocorticoids",
+  "change_type": "NARROWED",
+  "authority_change": "UNCHANGED",
+  "grade_change": "UNCHANGED",
+  "is_clinical_reversal": false,
+  "evolution_pattern": "ONE_TO_ONE",
+  "evolution_confidence": 0.7735,
+  "condition_delta": {
+    "added": [
+      {
+        "condition_role": "risk_state",
+        "anchor_entity_id": null,
+        "raw_text": "at risk of progressive kidney function loss",
+        "qualifier": null,
+        "clinical_effect": "NARROWER"
+      }
+    ],
+    "removed": [],
+    "modified": []
+  },
+  "pair_latest_assertion_id": "A_KDIGO2025_...",
+  "current_query_policy": "PREFER_TO_ASSERTION",
+  "historical_query_policy": "USE_REQUESTED_VERSION",
+  "evolution_query_policy": "USE_BOTH_ASSERTIONS",
+  "change_summary": "The newer assertion narrows eligibility by adding progression-risk conditions.",
+  "retrieval_text": "Clinical core: ... Older guideline 2021: ... Newer guideline 2025: ... Change: NARROWED. Added conditions: ... Current interpretation: prefer the 2025 assertion and enforce its conditions.",
+  "manual_review_status": "unreviewed"
+}
+
+ADDED：
+
+- evolution_pair_id 使用 `TEMPORAL_ADDED_` 加新版 assertion_id 的 SHA-1 前 16 位。
+- pair_latest_assertion_id 为新版 assertion_id。
+- current_query_policy 为 `USE_TO_ASSERTION`。
+- historical_query_policy 为 `NO_PREDECESSOR`。
+- evolution_query_policy 为 `REPORT_ADDED`。
+- condition_delta 为 null。
+
+REMOVED：
+
+- evolution_pair_id 使用 `TEMPORAL_REMOVED_` 加旧版 assertion_id 的 SHA-1 前 16 位。
+- pair_latest_assertion_id 为 null。
+- current_query_policy 为 `HISTORICAL_ONLY`。
+- historical_query_policy 为 `USE_FROM_ASSERTION`。
+- evolution_query_policy 为 `REPORT_REMOVED`。
+- condition_delta 为 null。
+
+REVIEW_REJECTED：
+
+- current_query_policy、historical_query_policy 和 evolution_query_policy 均为 `MANUAL_REVIEW_REQUIRED`。
+- 不允许该记录自动控制 RAG 路由。
+
+EvolutionEvidence 规则：
+
+1. `retrieval_text` 必须包含临床核心、旧版内容、新版内容、变化类型、条件差异和当前版本解释，便于 BM25 或向量检索。
+2. 不要在 retrieval_text 中加入输入不存在的医学知识。
+3. `evolution_confidence` 不得被描述为 query relevance。
+4. `manual_review_status` 默认固定为 `unreviewed`，不得伪造人工批准。
+5. 本 prompt 每次只能生成相邻版本 pair 级证据；跨 2012、2021、2025 的全局 lineage_id 应在两个 pair 文件生成后，根据全部 EVOLVES_TO 连通分量统一计算。
+6. 对当前问题执行硬过滤前，应由下游程序结合 manual_review_status、变化类型和实验配置决定；本文件提供结构化策略信号，不直接修改 KG 节点。
+
+====================
+十七、分类一致性规则
+====================
+
+输出前应用以下确定性规则：
+
+1. CONSIDER_TREATMENT -> RECOMMENDED_TREATMENT：优先 STRENGTHENED。
+2. RECOMMENDED_TREATMENT -> CONSIDER_TREATMENT：优先 WEAKENED。
+3. 新版增加 optimized / maximum tolerated / maximally tolerated / highest tolerated dose：通常 STRENGTHENED。
+4. 相同 head、兼容 relation、相同 tail，且新版仅增加 progressive-risk applicability：通常 NARROWED，不是 ADDED。
+5. 不同 target measure：不能接受为同一临床问题。
+6. 不同治疗对象：通常不能接受为同一临床问题。
+7. 儿童、妊娠、族群和其他独立场景不应被自动改写为 NARROWED。
+8. authority_change 不得替代 change_type。
+9. grade_change 不得替代 change_type。
+10. clinical reversal 必须由 is_clinical_reversal 明确表示。
+
+====================
+十八、最终自检
+====================
+
+输出前逐条检查：
+
+1. 每条 Prompt 1 alignment 记录在 decision 文件中恰好对应一条记录。
+2. MATCHED pair 的 ID 与 Prompt 1 完全一致。
+3. ADDED / REMOVED 没有 EVOLVES_TO edge。
+4. REVIEW_REJECTED 没有 EVOLVES_TO edge。
+5. 每条 edge 都能找到对应 decision。
+6. 每条 edge 的 source_id 存在于旧版 kg_assertions.jsonl。
+7. 每条 edge 的 target_id 存在于新版 kg_assertions.jsonl。
+8. edge_id 使用正确 SHA-1 算法。
+9. evolution_pattern 与 Prompt 1 一致。
+10. change_type 只使用允许值。
+11. authority_change 只使用允许值。
+12. grade_change 只使用允许值。
+13. evolution_confidence 按指定公式计算并保留最多 6 位小数。
+14. clinical reversal 没有被遗漏。
+15. NARROWED / EXPANDED 有明确条件或适用范围依据。
+16. STRENGTHENED / WEAKENED 有明确临床行动力度依据。
+17. 不把证据等级变化错误地当成 clinical STRENGTHENED / WEAKENED。
+18. 每条 MATCHED decision 都包含非 null 的 condition_delta。
+19. condition_delta 的 added / removed / modified 不包含语义重复项。
+20. 每条 alignment 记录都恰好生成一条 EvolutionEvidence。
+21. EvolutionEvidence 的策略字段与 MATCHED / ADDED / REMOVED / REVIEW_REJECTED 状态一致。
+22. retrieval_text 同时包含版本、临床核心、变化和条件差异。
+23. raw_response 是合法的 JSON 字符串字段。
+24. 每行是一个合法 JSON 对象。
+25. JSONL 行之间不要加逗号。
+26. 不要输出 markdown 代码围栏。
+27. 不要输出说明文字或处理日志。
+
+====================
+十九、响应格式
+====================
+
+请生成三个可下载文件：
+
+FILE: outputs/KG/TEMPORAL/assertion_evolution_decisions_{FROM_YEAR}_{TO_YEAR}.jsonl
+
+FILE: outputs/KG/TEMPORAL/assertion_evolution_edges_{FROM_YEAR}_{TO_YEAR}.jsonl
+
+FILE: outputs/RAG/index/evolution_evidence_{FROM_YEAR}_{TO_YEAR}.jsonl
+
+三个文件中只包含 JSONL 行。
+不要生成其他文件。
+不要输出 markdown。
+不要输出说明文字。
+
+现在处理以下配置和文件：
+
+FROM_VERSION:
+<填写 KDIGO2012 或 KDIGO2021>
+
+TO_VERSION:
+<填写 KDIGO2021 或 KDIGO2025>
+
+FROM_YEAR:
+<填写 2012 或 2021>
+
+TO_YEAR:
+<填写 2021 或 2025>
+
+ALIGNMENT_FILE:
+<上传或引用 outputs/KG/TEMPORAL/assertion_alignment_decisions_{FROM_YEAR}_{TO_YEAR}.jsonl>
+
+KG_FILES:
+<确认 Prompt 1 使用的旧版和新版各 6 个 KG JSONL 文件仍可访问>

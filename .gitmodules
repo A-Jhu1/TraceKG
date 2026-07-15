@@ -1,0 +1,7 @@
+[submodule "qa/med_qa"]
+	path = qa/med_qa
+	url = https://huggingface.co/datasets/bigbio/med_qa
+	ignore = untracked
+[submodule "qa/medmcqa"]
+	path = qa/medmcqa
+	url = https://huggingface.co/datasets/openlifescienceai/medmcqa

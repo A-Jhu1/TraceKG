@@ -1,0 +1,8 @@
+{
+  "total_statements": 0,
+  "statements_with_risks": 0,
+  "risk_type_counts": {},
+  "source_summary": {},
+  "direct_replacement_recommended": false,
+  "recommended_use": "Use Docling/MinerU/PyMuPDF as reference sources for numeric OCR audit; keep the structured guideline JSON as canonical input unless a row is reviewed."
+}

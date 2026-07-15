@@ -1,0 +1,181 @@
+entity_id,entity_type,canonical_name,aliases,namespace,umls_cui,normalization_status
+LOCAL:Disease:IgAN,Disease,IgA nephropathy,"IgAN,IgA nephropathy,immunoglobulin A nephropathy",LOCAL,C0017661,local_accepted
+LOCAL:Disease:IgAV,Disease,IgA vasculitis,"IgAV,IgA vasculitis,immunoglobulin A vasculitis",LOCAL,,local_accepted
+LOCAL:Disease:IgAVN,Disease,IgA vasculitis nephritis,"IgAVN,IgA vasculitis nephritis,HSP nephritis,IgAV-associated nephritis",LOCAL,,local_accepted
+LOCAL:Disease:ckd,Disease,chronic kidney disease,"CKD,chronic kidney disease",LOCAL,,local_accepted
+LOCAL:Disease:isolated_extrarenal_IgAV,Disease,isolated extrarenal IgAV,isolated extrarenal IgAV,LOCAL,,local_accepted
+LOCAL:Disease:primary_IgAN,Disease,primary IgAN,primary IgAN,LOCAL,,local_accepted
+LOCAL:Disease:crescentic_igan,Disease,crescentic IgAN,"crescentic IgAN,crescentic immunoglobulin A nephropathy",LOCAL,,local_accepted
+LOCAL:Disease:rapidly_progressive_crescentic_igan,Disease,rapidly progressive crescentic IgAN,"rapidly progressive crescentic IgAN,rapidly progressive crescentic immunoglobulin A nephropathy",LOCAL,,local_accepted
+LOCAL:Disease:rapidly_progressive_IgAN,Disease,rapidly progressive IgAN,rapidly progressive IgAN,LOCAL,,local_accepted
+LOCAL:Disease:mesangioproliferative_glomerulonephritis,Disease,mesangioproliferative glomerulonephritis,mesangioproliferative glomerulonephritis,LOCAL,,local_accepted
+LOCAL:Disease:rapidly_progressive_glomerulonephritis,Disease,rapidly progressive glomerulonephritis,"RPGN,rapidly progressive glomerulonephritis",LOCAL,C0221239,local_accepted
+LOCAL:Disease:focal_segmental_glomerulosclerosis,Disease,focal segmental glomerulosclerosis,"focal segmental glomerulosclerosis,Classical focal segmental glomerulosclerosis,FSGS",LOCAL,C0403426,local_accepted
+LOCAL:Disease:minimal_change_disease,Disease,minimal change disease,"minimal change disease,Minimal change disease nephropathy,MCD",LOCAL,C5883655,local_accepted
+LOCAL:Disease:nephritis,Disease,nephritis,nephritis,LOCAL,C0027697,local_accepted
+LOCAL:Disease:diabetes,Disease,diabetes,diabetes,LOCAL,C0011847,local_accepted
+LOCAL:Disease:prediabetes,Disease,prediabetes,"prediabetes,Prediabetes syndrome",LOCAL,C0362046,local_accepted
+LOCAL:Disease:hepatitis_B,Disease,hepatitis B,hepatitis B,LOCAL,C0019163,local_accepted
+LOCAL:Disease:osteoporosis,Disease,osteoporosis,osteoporosis,LOCAL,C0029456,local_accepted
+LOCAL:Disease:cataract,Disease,cataract,"cataract,cataracts",LOCAL,C0086543,local_accepted
+LOCAL:Disease:ANCA_associated_vasculitis,Disease,ANCA-associated vasculitis,"ANCA-associated vasculitis,ANCA vasculitis,AAV,antineutrophil cytoplasmic antibody-associated vasculitis,antineutrophil cytoplasmic antibody [ANCA]-associated vasculitis,Antineutrophil Cytoplasmic Antibody (ANCA)-Associated Vasculitis",LOCAL,,local_accepted
+LOCAL:Disease:malignancy,Disease,malignancy,"malignancy,cancer,malignant disease",LOCAL,C0006826,local_accepted
+LOCAL:Disease:anti_GBM_disease,Disease,anti-GBM disease,"anti-GBM disease,anti-glomerular basement membrane disease,anti-glomerular basement membrane (GBM) disease,anti-glomerular basement membrane [GBM] disease",LOCAL,,local_accepted
+LOCAL:Disease:inflammatory_bowel_disease,Disease,inflammatory bowel disease,"inflammatory bowel disease,IBD",LOCAL,C0021390,local_accepted
+LOCAL:Disease:tuberculosis,Disease,tuberculosis,tuberculosis,LOCAL,C0041296,local_accepted
+LOCAL:Disease:viral_hepatitis,Disease,viral hepatitis,viral hepatitis,LOCAL,C0042721,local_accepted
+LOCAL:Disease:upper_respiratory_tract_infection,Disease,upper respiratory tract infection,"upper respiratory tract infection,URTI",LOCAL,C0041912,local_accepted
+LOCAL:Disease:crescentic_hsp,Disease,crescentic HSP,"crescentic HSP,crescentic Henoch-Schönlein purpura,crescentic HSP nephritis",LOCAL,,local_accepted
+LOCAL:Intervention:ACEi,Intervention,angiotensin-converting enzyme inhibitor,"ACEi,ACE-I,angiotensin-converting enzyme inhibitor",LOCAL,C4541021,local_accepted
+LOCAL:Intervention:ARB,Intervention,angiotensin II receptor blocker,"ARB,ARBs,angiotensin II receptor blocker,angiotensin receptor blocker",LOCAL,C0521942,local_accepted
+LOCAL:Intervention:RAS_blockade,Intervention,RAS blockade,"RAS blockade,RAS inhibition,RASi,renin-angiotensin system inhibition,renin-angiotensin system blockade,renin-angiotensin system (RAS) blockade,renin–angiotensin system (RAS) blockade,renin-angiotensin system inhibitor",LOCAL,C0877206,local_accepted
+LOCAL:Intervention:optimized_supportive_care,Intervention,optimized supportive care,"optimized supportive care,maximal supportive care,supportive care",LOCAL,C0344211,local_accepted
+LOCAL:Intervention:systemic_glucocorticoids,Intervention,systemic glucocorticoids,"glucocorticoids,glucocorticoid,glucocorticoid therapy,corticosteroids,corticosteroid therapy,steroids,steroid therapy,systemic glucocorticoids,systemic glucocorticoid,systemic glucocorticoid regimen,systemic glucocorticoid use,oral glucocorticoids,oral glucocorticoid,reduced-dose systemic glucocorticoid regimen,pulsed glucocorticoids",LOCAL,C0017710,local_accepted
+LOCAL:Intervention:Nefecon,Intervention,Nefecon,"Nefecon,targeted-release budesonide",LOCAL,,local_accepted
+LOCAL:Intervention:SGLT2i,Intervention,SGLT2 inhibitor,"SGLT2i,SGLT2 inhibitor,sodium-glucose cotransporter-2 inhibitor",LOCAL,C3273807,local_accepted
+LOCAL:Intervention:sparsentan,Intervention,sparsentan,sparsentan,LOCAL,C4489760,local_accepted
+LOCAL:Intervention:tonsillectomy,Intervention,tonsillectomy,tonsillectomy,LOCAL,C0040423,local_accepted
+LOCAL:Intervention:lifestyle_advice,Intervention,lifestyle advice,lifestyle advice,LOCAL,,local_accepted
+LOCAL:Intervention:dual_endothelin_angiotensin_receptor_antagonism,Intervention,dual endothelin angiotensin receptor antagonism,"dual endothelin angiotensin receptor antagonism,dual endothelin angiotensin receptor antagonist,dual endothelin angiotensin receptor antagonists",LOCAL,,local_accepted
+LOCAL:Intervention:endurance_exercise,Intervention,endurance exercise,endurance exercise,LOCAL,,local_accepted
+LOCAL:Intervention:rituximab,Intervention,rituximab,rituximab,LOCAL,,local_accepted
+LOCAL:Intervention:cyclophosphamide,Intervention,cyclophosphamide,cyclophosphamide,LOCAL,C0010583,local_accepted
+LOCAL:Intervention:azathioprine,Intervention,azathioprine,azathioprine,LOCAL,C0004461,local_accepted
+LOCAL:Intervention:immunosuppressive_agents,Intervention,immunosuppressive agents,"immunosuppressive agents,immunosuppressive drugs,Immunosuppressive drugs,immunosuppressants",LOCAL,C0021081,local_accepted
+LOCAL:Intervention:methylprednisolone,Intervention,methylprednisolone,methylprednisolone,LOCAL,C0025815,local_accepted
+LOCAL:Intervention:plasma_exchange,Intervention,plasma exchange,plasma exchange,LOCAL,C0032113,local_accepted
+LOCAL:Intervention:prednisolone,Intervention,prednisolone,prednisolone,LOCAL,C0032950,local_accepted
+LOCAL:Intervention:prednisone,Intervention,prednisone,"prednisone,oral prednisone",LOCAL,C3216040,local_accepted
+LOCAL:Intervention:oral_prednisone_prednisolone,Intervention,oral prednisone/prednisolone,"oral prednisone/prednisolone,oral prednisone or prednisolone,prednisone/prednisolone,prednisone or prednisolone",LOCAL,,local_accepted
+LOCAL:Intervention:budesonide,Intervention,budesonide,budesonide,LOCAL,C0054201,local_accepted
+LOCAL:Intervention:calcineurin_inhibitors,Intervention,calcineurin inhibitors,"calcineurin inhibitors,calcineurin inhibitor,CNI,CNIs",LOCAL,,local_accepted
+LOCAL:Intervention:mycophenolate_mofetil,Intervention,mycophenolate mofetil,"mycophenolate mofetil,MMF",LOCAL,,local_accepted
+LOCAL:Intervention:mizoribine,Intervention,mizoribine,mizoribine,LOCAL,,local_accepted
+LOCAL:Intervention:clinical_trial_enrollment,Intervention,clinical trial enrollment,"clinical trial enrollment,clinical trial participation,clinical trial,clinical trials",LOCAL,,local_accepted
+LOCAL:Intervention:additional_treatment,Intervention,additional treatment,"additional treatment,additional therapy,treatment escalation,treatment intensification,therapy escalation",LOCAL,,local_accepted
+LOCAL:Intervention:weight_control,Intervention,weight control,"weight control,Weight control behavior",LOCAL,C1321111,local_accepted
+LOCAL:Intervention:antimicrobial_prophylaxis,Intervention,antimicrobial prophylaxis,antimicrobial prophylaxis,LOCAL,C2114354,local_accepted
+LOCAL:Intervention:antiviral_prophylaxis,Intervention,antiviral prophylaxis,antiviral prophylaxis,LOCAL,,local_accepted
+LOCAL:Intervention:gastroprotection,Intervention,gastroprotection,"gastroprotection,gastroprotective therapy",LOCAL,,local_accepted
+LOCAL:Intervention:bone_protection,Intervention,bone protection,"bone protection,bone-protective therapy",LOCAL,,local_accepted
+LOCAL:Intervention:dietary_sodium_restriction,Intervention,dietary sodium restriction,"dietary sodium restriction,sodium restriction,salt restriction",LOCAL,C4711841,local_accepted
+LOCAL:Intervention:preconception_counseling,Intervention,preconception counseling,preconception counseling,LOCAL,C4718192,local_accepted
+LOCAL:Intervention:smoking_cessation,Intervention,smoking cessation,"smoking cessation,smoking and vaping cessation,smoking or vaping cessation",LOCAL,,local_accepted
+LOCAL:Intervention:vaping_cessation,Intervention,vaping cessation,vaping cessation,LOCAL,C5915748,local_accepted
+LOCAL:Intervention:nonpharmacologic_intervention,Intervention,nonpharmacologic intervention,"nonpharmacologic intervention,nonpharmacologic interventions,non-drug intervention,nonpharmacologic treatment",LOCAL,C4050510,local_accepted
+LOCAL:Intervention:immunosuppression,Intervention,immunosuppression,"immunosuppression,immunosuppressive therapy,immunosuppressive treatment",LOCAL,C4048329,local_accepted
+LOCAL:Intervention:fish_oil,Intervention,fish oil,"fish oil,omega-3 fatty acids",LOCAL,C0016258,local_accepted
+LOCAL:Intervention:antiplatelet_agents,Intervention,antiplatelet agents,"antiplatelet agents,antiplatelet therapy",LOCAL,C0003220,local_accepted
+LOCAL:Intervention:enalapril,Intervention,enalapril,Enalapril,LOCAL,C0013992,local_accepted
+LOCAL:Intervention:alternative_antihypertensive_medications,Intervention,alternative antihypertensive medications,"alternative antihypertensive medications,alternative antihypertensive medication",LOCAL,,local_accepted
+LOCAL:TestOrProcedure:kidney_biopsy,TestOrProcedure,kidney biopsy,"kidney biopsy,renal biopsy",LOCAL,C0194073,local_accepted
+LOCAL:TestOrProcedure:urinalysis,TestOrProcedure,urinalysis,urinalysis,LOCAL,C0042014,local_accepted
+LOCAL:TestOrProcedure:cardiovascular_risk_assessment,TestOrProcedure,cardiovascular risk assessment,cardiovascular risk assessment,LOCAL,C2711404,local_accepted
+LOCAL:TestOrProcedure:electron_microscopy,TestOrProcedure,electron microscopy,"electron microscopy,EM",LOCAL,,local_accepted
+LOCAL:TestOrProcedure:international_igan_prediction_tools,TestOrProcedure,International IgAN Prediction Tools,"International IgAN Prediction Tools,International IgAN Prediction Tool,IgAN Prediction Tools,IgAN Prediction Tool",LOCAL,,local_accepted
+LOCAL:TestOrProcedure:screening_tests,TestOrProcedure,screening tests,"screening tests,screening test",LOCAL,,local_accepted
+LOCAL:TestOrProcedure:urinary_monitoring,TestOrProcedure,urinary monitoring,"urinary monitoring,urine monitoring",LOCAL,,local_accepted
+LOCAL:Measure:proteinuria,Measure,proteinuria,"proteinuria,urine protein excretion,protein excretion",LOCAL,C0033687,local_accepted
+LOCAL:Measure:eGFR,Measure,estimated glomerular filtration rate,"eGFR,estimated glomerular filtration rate,GFR",LOCAL,C3811844,local_accepted
+LOCAL:Measure:blood_pressure,Measure,blood pressure,"blood pressure,BP,systolic blood pressure,SBP",LOCAL,C0005823,local_accepted
+LOCAL:Measure:protein_to_creatinine_ratio,Measure,protein-to-creatinine ratio,"protein-to-creatinine ratio,protein-tocreatinine ratio,protein creatinine ratio,PCR,UPCR",LOCAL,C0428627,local_accepted
+LOCAL:Measure:galactose_deficient_IgA1,Measure,galactose-deficient IgA1,"galactose-deficient IgA1,gd-IgA1",LOCAL,C5237586,local_accepted
+LOCAL:Measure:kidney_function,Measure,kidney function,"kidney function,renal function",LOCAL,C0232804,local_accepted
+LOCAL:Measure:antineutrophil_cytoplasmic_antibody,Measure,antineutrophil cytoplasmic antibody,"antineutrophil cytoplasmic antibody,ANCA",LOCAL,C0103647,local_accepted
+LOCAL:Measure:serum_creatinine,Measure,serum creatinine,serum creatinine,LOCAL,C0201975,local_accepted
+LOCAL:Measure:complement_C3,Measure,complement C3,"complement C3,C3",LOCAL,C0009743,local_accepted
+LOCAL:Measure:serum_or_urine_biomarkers,Measure,serum or urine biomarkers,"serum or urine biomarkers,serum biomarker,serum biomarkers,urine biomarker,urine biomarkers",LOCAL,,local_accepted
+LOCAL:ClinicalState:suspected_IgAN,ClinicalState,suspected IgAN,"suspected IgAN,possible IgAN",LOCAL,,local_accepted
+LOCAL:ClinicalState:biopsy_proven_IgAN,ClinicalState,biopsy-proven IgAN,"biopsy-proven IgAN,biopsy proven IgAN",LOCAL,,local_accepted
+LOCAL:ClinicalState:high_risk_progressive_CKD,ClinicalState,high risk of progressive CKD,high risk of progressive CKD,LOCAL,,local_accepted
+LOCAL:ClinicalState:uncontrolled_psychiatric_illness,ClinicalState,uncontrolled psychiatric illness,uncontrolled psychiatric illness,LOCAL,,local_accepted
+LOCAL:ClinicalState:advanced_CKD,ClinicalState,advanced CKD,advanced CKD,LOCAL,,local_accepted
+LOCAL:ClinicalState:extrarenal_involvement,ClinicalState,extrarenal involvement,extrarenal involvement,LOCAL,,local_accepted
+LOCAL:ClinicalState:hematuria,ClinicalState,hematuria,"hematuria,visible hematuria",LOCAL,C0018965,local_accepted
+LOCAL:ClinicalState:low_blood_pressure,ClinicalState,low blood pressure,"low blood pressure,hypotension",LOCAL,C0020649,local_accepted
+LOCAL:ClinicalState:nephrotic_syndrome,ClinicalState,nephrotic syndrome,nephrotic syndrome,LOCAL,C0027726,local_accepted
+LOCAL:ClinicalState:obesity,ClinicalState,obesity,obesity,LOCAL,C0028754,local_accepted
+LOCAL:ClinicalState:bilateral_renal_artery_stenosis,ClinicalState,bilateral renal artery stenosis,bilateral renal artery stenosis,LOCAL,C0856760,local_accepted
+LOCAL:ClinicalState:latent_infection,ClinicalState,latent infection,"latent infection,latent infections",LOCAL,C0872054,local_accepted
+LOCAL:ClinicalState:active_peptic_ulceration,ClinicalState,active peptic ulceration,"active peptic ulceration,active peptic ulcer",LOCAL,C1706705,local_accepted
+LOCAL:ClinicalState:uncontrolled_hypertension,ClinicalState,uncontrolled hypertension,uncontrolled hypertension,LOCAL,C1868885,local_accepted
+LOCAL:ClinicalState:acute_kidney_injury,ClinicalState,acute kidney injury,"acute kidney injury,AKI",LOCAL,C2609414,local_accepted
+LOCAL:ClinicalState:hyperkalemia,ClinicalState,hyperkalemia,hyperkalemia,LOCAL,C5979967,local_accepted
+LOCAL:ClinicalState:drug_toxicity,ClinicalState,drug toxicity,drug toxicity,LOCAL,C0013221,local_accepted
+LOCAL:ClinicalState:nephrotic_range_proteinuria,ClinicalState,nephrotic-range proteinuria,nephrotic-range proteinuria,LOCAL,C0445118,local_accepted
+LOCAL:ClinicalState:blood_pressure_control,ClinicalState,blood pressure control,"blood pressure control,control of blood pressure",LOCAL,C1753303,local_accepted
+LOCAL:ClinicalState:glomerular_hyperfiltration,ClinicalState,glomerular hyperfiltration,glomerular hyperfiltration,LOCAL,,local_accepted
+LOCAL:ClinicalState:persistent_proteinuria,ClinicalState,persistent proteinuria,persistent proteinuria,LOCAL,,local_accepted
+LOCAL:ClinicalState:impaired_kidney_function,ClinicalState,impaired kidney function,impaired kidney function,LOCAL,,local_accepted
+LOCAL:ClinicalState:preserved_kidney_function,ClinicalState,preserved kidney function,preserved kidney function,LOCAL,,local_accepted
+LOCAL:ClinicalState:kidney_involvement,ClinicalState,kidney involvement,"kidney involvement,renal involvement",LOCAL,,local_accepted
+LOCAL:ClinicalState:kidney_scarring,ClinicalState,kidney scarring,"kidney scarring,renal scarring",LOCAL,,local_accepted
+LOCAL:ClinicalState:isolated_microhematuria,ClinicalState,isolated microhematuria,"isolated microhematuria,isolated microscopic hematuria",LOCAL,,local_accepted
+LOCAL:ClinicalState:recurrent_hematuria,ClinicalState,recurrent hematuria,recurrent hematuria,LOCAL,,local_accepted
+LOCAL:ClinicalState:podocytopathy,ClinicalState,podocytopathy,podocytopathy,LOCAL,,local_accepted
+LOCAL:ClinicalState:edema,ClinicalState,edema,edema,LOCAL,C0013604,local_accepted
+LOCAL:ClinicalState:hypoalbuminemia,ClinicalState,hypoalbuminemia,hypoalbuminemia,LOCAL,C0239981,local_accepted
+LOCAL:Outcome:CKD_progression,Outcome,CKD progression,"CKD progression,progression of CKD,kidney disease progression",LOCAL,,local_accepted
+LOCAL:Outcome:preterm_birth,Outcome,preterm birth,"preterm birth,premature birth",LOCAL,C0151526,local_accepted
+LOCAL:Outcome:preeclampsia,Outcome,preeclampsia,"preeclampsia,preeclampsia and eclampsia",LOCAL,C0810330,local_accepted
+LOCAL:Outcome:low_birth_weight,Outcome,low birth weight,"low birth weight,low birth weight baby",LOCAL,C1963897,local_accepted
+LOCAL:Outcome:cleft_lip_with_or_without_a_cleft_palate,Outcome,cleft lip with or without a cleft palate,"cleft lip with or without a cleft palate,cleft lip or palate",LOCAL,C4699201,local_accepted
+LOCAL:Outcome:kidney_survival,Outcome,kidney survival,"kidney survival,renal survival",LOCAL,,local_accepted
+LOCAL:Outcome:poor_kidney_outcome,Outcome,poor kidney outcome,"poor kidney outcome,poor renal outcome",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:Oxford_MEST_C,PathologyOrClassification,Oxford MEST-C classification,"Oxford MEST-C classification,Oxford Classification MEST-C,MEST-C,MEST-C score,MEST-C scores,Oxford Classification",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:E1_lesions,PathologyOrClassification,E1 lesions,"E1 lesions,E1",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:immunoglobulin_A_containing_immune_complex,PathologyOrClassification,immunoglobulin A-containing immune complex,"immunoglobulin A-containing immune complex,immunoglobulin A–containing immune complex,IgA-containing immune complex,IgA–containing immune complex,IgA-IC",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:IgA_IC_formation,PathologyOrClassification,IgA-IC formation,"IgA-IC formation,immunoglobulin A-containing immune complex formation",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:mesangial_IgA_deposition,PathologyOrClassification,mesangial IgA deposition,"mesangial IgA deposition,mesangial IgA deposits",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:mesangial_and_endocapillary_hypercellularity,PathologyOrClassification,mesangial and endocapillary hypercellularity,"mesangial and endocapillary hypercellularity,mesangial [M] and endocapillary [E] hypercellularity",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:mesangial_hypercellularity,PathologyOrClassification,mesangial hypercellularity,"mesangial hypercellularity,mesangial hypercellularity score,M lesion,M score,M1",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:endocapillary_hypercellularity,PathologyOrClassification,endocapillary hypercellularity,"endocapillary hypercellularity,endocapillary hypercellularity score,E lesion,E score",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:segmental_sclerosis,PathologyOrClassification,segmental sclerosis,"segmental sclerosis,segmental sclerosis score,S lesion,S score,S1",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:interstitial_fibrosis,PathologyOrClassification,interstitial fibrosis,"interstitial fibrosis,interstitial fibrosis score",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:tubular_atrophy,PathologyOrClassification,tubular atrophy,"tubular atrophy,tubular atrophy score",LOCAL,C1858395,local_accepted
+LOCAL:PathologyOrClassification:tubular_atrophy_interstitial_fibrosis,PathologyOrClassification,tubular atrophy/interstitial fibrosis,"tubular atrophy/interstitial fibrosis,tubular atrophy and interstitial fibrosis,interstitial fibrosis/tubular atrophy,T lesion,T score",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:crescents,PathologyOrClassification,crescents,"crescents,crescent formation,glomerular crescent formation,C lesion,C score,C1,C2",LOCAL,C0444628,local_accepted
+LOCAL:PathologyOrClassification:tubulointerstitial_fibrosis,PathologyOrClassification,tubulointerstitial fibrosis,tubulointerstitial fibrosis,LOCAL,C1969372,local_accepted
+LOCAL:PathologyOrClassification:glomerular_injury,PathologyOrClassification,glomerular injury,"glomerular injury,glomerular damage,IgA-IC-mediated injury,IgA-IC-mediated glomerular injury,IgA-IC–mediated injury,IgA-IC–mediated glomerular injury",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:focal_necrosis,PathologyOrClassification,focal necrosis,focal necrosis,LOCAL,C0333504,local_accepted
+LOCAL:PathologyOrClassification:glomerular_inflammation,PathologyOrClassification,glomerular inflammation,glomerular inflammation,LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:pathogenic_forms_of_IgA,PathologyOrClassification,pathogenic forms of IgA,pathogenic forms of IgA,LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:mesangial_cell_proliferation,PathologyOrClassification,mesangial cell proliferation,mesangial cell proliferation,LOCAL,C3278595,local_accepted
+LOCAL:PathologyOrClassification:mesangial_deposition,PathologyOrClassification,mesangial deposition,mesangial deposition,LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:acute_tubular_necrosis,PathologyOrClassification,acute tubular necrosis,"acute tubular necrosis,ATN",LOCAL,C0001311,local_accepted
+LOCAL:PathologyOrClassification:intratubular_erythrocyte_casts,PathologyOrClassification,intratubular erythrocyte casts,intratubular erythrocyte casts,LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:podocyte_lesions,PathologyOrClassification,podocyte lesions,podocyte lesions,LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:fibrotic_changes,PathologyOrClassification,fibrotic changes,fibrotic changes,LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:necrosis,PathologyOrClassification,necrosis,necrosis,LOCAL,C0027540,local_accepted
+LOCAL:PathologyOrClassification:ISKDC_criteria,PathologyOrClassification,International Study of Kidney Disease in Children criteria,"International Study of Kidney Disease in Children criteria,International Study of Kidney Disease in Children [ISKDC] criteria,ISKDC criteria",LOCAL,,local_accepted
+LOCAL:Disease:vasculitis,Disease,vasculitis,"vasculitis,Vasculitis",LOCAL,,local_accepted
+LOCAL:ClinicalState:nephron_loss,ClinicalState,nephron loss,"nephron loss,IgAN-induced nephron loss,IgAVN-induced nephron loss",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:inflammation,PathologyOrClassification,inflammation,"inflammation,inflammatory activity",LOCAL,,local_accepted
+LOCAL:Outcome:complete_remission,Outcome,complete remission,"complete remission,Complete remission",LOCAL,,local_accepted
+LOCAL:Outcome:relapse,Outcome,relapse,relapse,LOCAL,,local_accepted
+LOCAL:Disease:glomerulonephritis,Disease,glomerulonephritis,"glomerulonephritis,GN",LOCAL,,local_accepted
+LOCAL:Disease:membranoproliferative_glomerulonephritis,Disease,membranoproliferative glomerulonephritis,"membranoproliferative glomerulonephritis,MPGN",LOCAL,,local_accepted
+LOCAL:Disease:pneumocystis_pneumonia,Disease,Pneumocystis pneumonia,"Pneumocystis pneumonia,pneumocystis pneumonia",LOCAL,,local_accepted
+LOCAL:Disease:recurrent_tonsillitis,Disease,recurrent tonsillitis,recurrent tonsillitis,LOCAL,,local_accepted
+LOCAL:Disease:HIV,Disease,human immunodeficiency virus,"HIV,human immunodeficiency virus",LOCAL,,local_accepted
+LOCAL:ClinicalState:hypertension,ClinicalState,hypertension,hypertension,LOCAL,,local_accepted
+LOCAL:Measure:cardiovascular_risk,Measure,cardiovascular risk,cardiovascular risk,LOCAL,,local_accepted
+LOCAL:Intervention:exercise,Intervention,exercise,exercise,LOCAL,,local_accepted
+LOCAL:Intervention:anticoagulants,Intervention,anticoagulants,"anticoagulants,Anticoagulants,anticoagulant therapy",LOCAL,,local_accepted
+LOCAL:Intervention:hydroxychloroquine,Intervention,hydroxychloroquine,"hydroxychloroquine,Hydroxychloroquine",LOCAL,,local_accepted
+LOCAL:Intervention:endothelin_antagonist,Intervention,endothelin antagonist,"endothelin antagonist,endothelin antagonists,endothelin receptor antagonist,endothelin receptor antagonists",LOCAL,,local_accepted
+LOCAL:Outcome:kidney_outcome,Outcome,kidney outcome,"kidney outcome,kidney outcomes,renal outcome,renal outcomes",LOCAL,,local_accepted
+LOCAL:Outcome:adverse_treatment_effects,Outcome,adverse treatment effects,"adverse treatment effects,adverse treatment effect,treatment-related adverse effects,treatment-related adverse events",LOCAL,,local_accepted
+LOCAL:Outcome:treatment_emergent_toxicity,Outcome,treatment-emergent toxicity,"treatment-emergent toxicity,treatment emergent toxicity",LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:podocytopathic_variant,PathologyOrClassification,podocytopathic variant,podocytopathic variant,LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:glomerulosclerosis,PathologyOrClassification,glomerulosclerosis,glomerulosclerosis,LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:tubulointerstitium,PathologyOrClassification,tubulointerstitium,tubulointerstitium,LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:IgA_deposition,PathologyOrClassification,IgA deposition,IgA deposition,LOCAL,,local_accepted
+LOCAL:Outcome:partial_or_complete_remission,Outcome,partial or complete remission,partial or complete remission,LOCAL,,local_accepted
+LOCAL:ClinicalState:pregnancy,ClinicalState,pregnancy,pregnancy,LOCAL,C0032961,local_accepted
+LOCAL:Disease:steroid_sensitive_nephrotic_syndrome,Disease,steroid-sensitive nephrotic syndrome,"steroid-sensitive nephrotic syndrome,SSNS",LOCAL,,local_accepted
+LOCAL:ClinicalState:vasculitic_rash,ClinicalState,vasculitic rash,vasculitic rash,LOCAL,,local_accepted
+LOCAL:TestOrProcedure:standardized_office_blood_pressure_measurement,TestOrProcedure,standardized office blood pressure measurement,standardized office blood pressure measurement,LOCAL,,local_accepted
+LOCAL:Intervention:infliximab,Intervention,infliximab,infliximab,LOCAL,C0666743,local_accepted
+LOCAL:Intervention:tocilizumab,Intervention,tocilizumab,tocilizumab,LOCAL,C1455147,local_accepted
+LOCAL:Outcome:kidney_failure,Outcome,kidney failure,"kidney failure,renal failure",LOCAL,C0035078,local_accepted

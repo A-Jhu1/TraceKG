@@ -1,0 +1,23 @@
+entity_id,entity_type,canonical_name,aliases,namespace,umls_cui,normalization_status
+LOCAL:Disease:IgAN,Disease,IgA nephropathy,"IgAN,IgA nephropathy,immunoglobulin A nephropathy",LOCAL,C0017661,local_accepted
+LOCAL:Disease:IgAV,Disease,IgA vasculitis,"IgAV,IgA vasculitis",LOCAL,,local_accepted
+LOCAL:Disease:IgAVN,Disease,IgA vasculitis nephritis,"IgAVN,IgA vasculitis nephritis,HSP nephritis",LOCAL,,local_accepted
+LOCAL:Intervention:ACEi,Intervention,angiotensin-converting enzyme inhibitor,"ACEi,ACE-I,angiotensin-converting enzyme inhibitor",LOCAL,C4541021,local_accepted
+LOCAL:Intervention:ARB,Intervention,angiotensin II receptor blocker,"ARB,angiotensin II receptor blocker,angiotensin receptor blocker",LOCAL,C0521942,local_accepted
+LOCAL:Intervention:RAS_blockade,Intervention,RAS blockade,"RAS blockade,RAS inhibition,RASi,renin-angiotensin system inhibition",LOCAL,C0877206,local_accepted
+LOCAL:Intervention:optimized_supportive_care,Intervention,optimized supportive care,"optimized supportive care,maximal supportive care,supportive care",LOCAL,C0344211,local_accepted
+LOCAL:Intervention:systemic_glucocorticoids,Intervention,systemic glucocorticoids,"glucocorticoids,glucocorticoid therapy,corticosteroids,systemic glucocorticoids",LOCAL,C0017710,local_accepted
+LOCAL:Intervention:Nefecon,Intervention,Nefecon,"Nefecon,targeted-release budesonide",LOCAL,,local_accepted
+LOCAL:Intervention:SGLT2i,Intervention,SGLT2 inhibitor,"SGLT2i,SGLT2 inhibitor,sodium-glucose cotransporter-2 inhibitor",LOCAL,C3273807,local_accepted
+LOCAL:Intervention:sparsentan,Intervention,sparsentan,sparsentan,LOCAL,C4489760,local_accepted
+LOCAL:Intervention:tonsillectomy,Intervention,tonsillectomy,tonsillectomy,LOCAL,C0040423,local_accepted
+LOCAL:Procedure:kidney_biopsy,Procedure,kidney biopsy,"kidney biopsy,renal biopsy",LOCAL,C0194073,local_accepted
+LOCAL:Measure:proteinuria,Measure,proteinuria,"proteinuria,urine protein excretion,protein excretion",LOCAL,C0033687,local_accepted
+LOCAL:Measure:eGFR,Measure,estimated glomerular filtration rate,"eGFR,estimated glomerular filtration rate,GFR",LOCAL,C3811844,local_accepted
+LOCAL:Measure:blood_pressure,Measure,blood pressure,"blood pressure,BP",LOCAL,C0005823,local_accepted
+LOCAL:Classification:Oxford_MEST_C,ClassificationSystem,Oxford MEST-C classification,"MEST-C,Oxford Classification,Oxford MEST-C classification",LOCAL,,local_accepted
+LOCAL:ClinicalState:suspected_IgAN,ClinicalState,suspected IgAN,"suspected IgAN,possible diagnosis of IgAN,IgAN is a possible diagnosis",LOCAL,,local_accepted
+LOCAL:ClinicalState:biopsy_proven_IgAN,ClinicalState,biopsy-proven IgAN,"biopsy-proven IgAN,biopsy proven IgAN",LOCAL,,local_accepted
+LOCAL:ClinicalState:high_risk_progressive_CKD,ClinicalState,high risk of progressive CKD,"high risk of progressive CKD,risk of progressive loss of kidney function",LOCAL,,local_accepted
+LOCAL:Biomarker:serum_or_urine_biomarker,Biomarker,serum or urine biomarker,"serum or urine biomarker,serum biomarkers,urine biomarkers",LOCAL,,local_accepted
+LOCAL:Outcome:CKD_progression,Outcome,CKD progression,"CKD progression,progression of CKD,kidney disease progression",LOCAL,,local_accepted

@@ -1,0 +1,9 @@
+pymupdf>=1.23.0
+pdfplumber>=0.10.0
+openai>=1.0.0
+pillow>=10.0.0
+python-dotenv>=1.0.0
+sentence-transformers>=2.2.0
+pandas>=2.0.0
+pyarrow>=14.0.0
+docling>=2.111.0

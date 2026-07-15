@@ -1,0 +1,15 @@
+{
+  "input_rows": 205878,
+  "normalized_rows": 199728,
+  "kept_rows": 66,
+  "duplicate_rows": 0,
+  "skipped_low_score_rows": 199662,
+  "skipped_unusable_rows": 6150,
+  "output": "qa\\external_kdigo_igan_igav_target_questions.jsonl",
+  "input_paths": [
+    "qa\\medmcqa\\data",
+    "qa\\med_qa\\data_clean\\data_clean\\questions\\US\\4_options"
+  ],
+  "min_score": 6.0,
+  "target_only": true
+}

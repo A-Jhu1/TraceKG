@@ -1,0 +1,20 @@
+{
+  "total_questions": 100,
+  "category_counts": {
+    "risk_contraindication": 14,
+    "diagnosis_monitoring_pathology": 15,
+    "treatment_recommendation": 11,
+    "treatment_target": 2,
+    "qualifier_attribute": 16,
+    "numeric_threshold": 5,
+    "condition_scope": 32,
+    "evidence_strength": 5
+  },
+  "evidence_type_counts": {
+    "relation_reasoning": 4,
+    "claim_direct": 25,
+    "condition_scoped": 71
+  },
+  "source_kg_dir": "outputs\\KG\\KDIGO2025",
+  "source_re_dir": "outputs\\RE\\KDIGO2025"
+}

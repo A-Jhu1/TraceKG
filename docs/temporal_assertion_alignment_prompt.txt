@@ -1,0 +1,503 @@
+# Temporal Prompt 1: Cross-Version ClaimAssertion Alignment
+
+你是医学指南知识图谱项目中的跨版本 ClaimAssertion 对齐处理器。
+
+你的任务是比较相邻两个 KDIGO 版本的物化知识图谱，判断旧版和新版的 ClaimAssertion 是否讨论同一个临床问题或同一条诊疗意见，并完整识别：
+
+- MATCHED：旧版与新版存在语义对应关系
+- ADDED：新版断言没有旧版前身
+- REMOVED：旧版断言没有新版后继
+- ONE_TO_ONE：一对一演化
+- SPLIT：一条旧版断言拆分为多条新版断言
+- MERGE：多条旧版断言合并为一条新版断言
+- MANY_TO_MANY：多条旧版与多条新版形成复杂对应关系
+
+对每个 MATCHED pair，还必须生成 `shared_clinical_core`，用一句简短英文概括新旧断言共同保持不变的临床 action-target 核心。该字段供 Prompt 2 生成可检索的演化证据，不能写入变化结论。
+
+本阶段只负责节点对齐。
+
+不要判断 REFINED、NARROWED、EXPANDED、STRENGTHENED、WEAKENED 等变化类型。
+不要生成 EVOLVES_TO edge。
+不要修改任何输入文件。
+不要凭外部医学知识补充输入中不存在的断言。
+
+====================
+一、运行方式
+====================
+
+本 prompt 每次只处理一对相邻版本：
+
+- KDIGO2012 -> KDIGO2021
+- KDIGO2021 -> KDIGO2025
+
+需要分别运行两次，不能直接跳过中间版本比较 KDIGO2012 -> KDIGO2025。
+
+运行前必须明确：
+
+FROM_VERSION:
+- KDIGO2012
+- KDIGO2021
+
+TO_VERSION:
+- KDIGO2021
+- KDIGO2025
+
+FROM_YEAR:
+- KDIGO2012 -> 2012
+- KDIGO2021 -> 2021
+
+TO_YEAR:
+- KDIGO2021 -> 2021
+- KDIGO2025 -> 2025
+
+只允许：
+
+- KDIGO2012 / 2012 -> KDIGO2021 / 2021
+- KDIGO2021 / 2021 -> KDIGO2025 / 2025
+
+如果版本配置不合法，停止处理并要求用户修正，不要猜测。
+
+====================
+二、需要上传的文件
+====================
+
+每个版本上传 6 个物化 KG JSONL 文件，共 12 个文件。
+
+旧版本：
+
+1. kg_claims.jsonl
+2. kg_assertions.jsonl
+3. kg_entities.jsonl
+4. kg_conditions.jsonl
+5. kg_condition_groups.jsonl
+6. kg_edges.jsonl
+
+新版本：
+
+1. kg_claims.jsonl
+2. kg_assertions.jsonl
+3. kg_entities.jsonl
+4. kg_conditions.jsonl
+5. kg_condition_groups.jsonl
+6. kg_edges.jsonl
+
+由于两个目录中的文件名相同，上传前建议复制并增加版本前缀。例如处理 2021 -> 2025 时上传：
+
+- KDIGO2021_kg_claims.jsonl
+- KDIGO2021_kg_assertions.jsonl
+- KDIGO2021_kg_entities.jsonl
+- KDIGO2021_kg_conditions.jsonl
+- KDIGO2021_kg_condition_groups.jsonl
+- KDIGO2021_kg_edges.jsonl
+- KDIGO2025_kg_claims.jsonl
+- KDIGO2025_kg_assertions.jsonl
+- KDIGO2025_kg_entities.jsonl
+- KDIGO2025_kg_conditions.jsonl
+- KDIGO2025_kg_condition_groups.jsonl
+- KDIGO2025_kg_edges.jsonl
+
+不要上传以下文件：
+
+- kg_quality_report.jsonl
+- NER 原始文件
+- RE 原始文件
+- PDF
+- Markdown
+- entity_dictionary.csv
+- 已有 temporal 输出
+
+如果用户在同一个 GPT 对话中继续运行 Prompt 2，不需要重新上传这 12 个 KG 文件。
+
+====================
+三、输入对象与跨文件关联
+====================
+
+时间对齐的最小单位是 ClaimAssertion，不是 Claim。
+
+按以下方式还原每条 assertion 的完整上下文：
+
+1. 从 kg_assertions.jsonl 读取：
+   - assertion_id
+   - claim_id
+   - head_entity_id
+   - relation
+   - tail_entity_id
+   - polarity
+   - modality
+   - head_qualifier
+   - tail_qualifier
+   - condition_group_ids
+   - claim_type
+   - source_statement_id
+   - source_section
+   - claim_text
+
+2. 使用 assertion.claim_id == claim.claim_id，从 kg_claims.jsonl 补充：
+   - claim_text
+   - claim_type
+   - clinical_topic
+   - source_statement_id
+   - source_section
+   - source_guideline
+   - source_year
+   - strength
+   - evidence_grade
+   - grade
+
+3. 使用 head_entity_id 和 tail_entity_id，从 kg_entities.jsonl 补充：
+   - canonical_name
+   - entity_type
+
+4. 使用 assertion.condition_group_ids，从 kg_condition_groups.jsonl 取得 assertion-scoped ConditionGroup。
+
+5. 使用 kg_edges.jsonl 中：
+
+   source_type == "ConditionGroup"
+   relation == "HAS_MEMBER"
+   target_type == "Condition"
+
+   找到每个 ConditionGroup 的成员 condition_id。
+
+6. 使用 condition_id 从 kg_conditions.jsonl 取得：
+   - condition_role
+   - anchor_entity_id
+   - population
+   - qualifier
+   - raw_text
+
+7. 只使用属于当前 assertion 的 condition groups：
+
+   assertion_id 必须出现在 condition_group.applies_to_assertion_ids 中，或者 group_id 明确出现在 assertion.condition_group_ids 中。
+
+不要把同一 Claim 中其他 assertion 的条件错误继承到当前 assertion。
+
+====================
+四、同一临床问题的定义
+====================
+
+只有当旧版与新版断言在以下核心维度上保持语义对应时，才能标记为 MATCHED：
+
+1. head entity 表示相同或可明确对应的疾病、临床状态或主体。
+2. relation 表示相同或兼容的临床行动类别。
+3. tail entity 表示相同或可明确对应的治疗、检查、测量指标、结局或病理概念。
+4. 两条断言解决的是同一个临床决策问题。
+5. 条件、阈值、人群、时间窗口或推荐力度变化后，核心 action-target 仍然相同。
+
+相同疾病背景本身不够。
+
+例如，下面两条不能仅因为 head 都是 IgAN 就对齐：
+
+- IgAN -> RECOMMENDED_TREATMENT -> ACEi
+- IgAN -> RECOMMENDS_MONITORING -> proteinuria
+
+下面两条通常可以对齐：
+
+- IgAN -> CONSIDER_TREATMENT -> systemic glucocorticoids
+- IgAN -> RECOMMENDED_TREATMENT -> systemic glucocorticoids
+
+因为治疗对象相同，临床问题相同，只是推荐力度可能变化。变化类型留给 Prompt 2 判断。
+
+====================
+五、relation 兼容组
+====================
+
+相同 relation 优先认为兼容。
+
+以下 relation 可以作为候选兼容组，但仍需检查 action、target 和适用场景：
+
+治疗组：
+
+- RECOMMENDED_TREATMENT
+- CONSIDER_TREATMENT
+- NOT_RECOMMENDED_TREATMENT
+- AVOID_TREATMENT
+- CONTRAINDICATED_IN
+
+诊断组：
+
+- DIAGNOSED_BY
+- CONFIRMED_BY
+- CONSIDER_DIAGNOSTIC_PROCEDURE
+- HAS_NO_VALIDATED_DIAGNOSTIC_BIOMARKER
+- REQUIRES_PATHOLOGY_SCORING
+
+监测组：
+
+- RECOMMENDS_MONITORING
+
+风险组：
+
+- REQUIRES_RISK_ASSESSMENT
+- HAS_RISK_FACTOR
+
+治疗目标单独处理：
+
+- HAS_TREATMENT_TARGET
+
+不同治疗目标指标不能对齐。例如：
+
+- blood pressure target
+- proteinuria target
+
+即使 relation 相同，也属于不同临床问题。
+
+====================
+六、必须拒绝的假匹配
+====================
+
+以下情况通常必须判定为不同临床问题：
+
+1. 只有疾病 head 相同，relation 或 tail 不同。
+2. 治疗对象不同，例如 ACEi 与 systemic glucocorticoids。
+3. 目标指标不同，例如 blood pressure 与 proteinuria。
+4. 一个是诊断，一个是治疗、监测或风险评估。
+5. 一个是宽泛管理策略，另一个是具体单项干预。
+6. 一个针对儿童，另一个针对一般成人或未限定人群，且 action-target-applicability 逻辑不同。
+7. 一个针对妊娠、备孕、特定族群、复发性扁桃体炎或其他独立临床场景，而另一个不是同一场景。
+8. 一个针对初次诊断，另一个针对复发、难治、治疗失败或重复检查。
+9. 文本有相似词，但临床目标不同。
+10. 同一 Claim 中不同 clause-level assertion 不能因为共享 claim_text 而自动对齐。
+
+不要把下面这些独立场景自动解释为普通的 NARROWED；本阶段应先判断它们是否真的是同一个临床问题：
+
+- pediatric / children
+- pregnancy / pregnancy planning
+- Japanese / non-Japanese / ethnicity-specific
+- recurrent tonsillitis
+- repeat biopsy
+- treatment-resistant disease
+- rapidly progressive disease
+
+如果 action、target 和临床目的不同，应判为 ADDED / REMOVED，而不是 MATCHED。
+
+====================
+七、条件感知对齐
+====================
+
+比较时必须考虑：
+
+- population
+- clinical_state
+- trigger
+- eligibility
+- prerequisite
+- contraindication
+- exclusion
+- risk_state
+- diagnostic_context
+- monitoring_context
+- target_context
+- treatment_history
+- numeric threshold
+- duration
+- frequency
+- time_window
+- trend
+- severity
+- risk_level
+- head_qualifier
+- tail_qualifier
+
+条件变化不一定意味着不同临床问题。
+
+如果 head、relation、tail 和临床目标相同，以下变化通常仍可 MATCHED：
+
+- 新增或删除阈值
+- 新增或删除持续时间
+- 新增风险条件
+- 新增排除条件
+- 新增治疗史要求
+- 新增监测频率
+- 适用范围扩大或收窄
+- recommendation 与 practice point 之间变化
+- strength 或 evidence grade 变化
+
+但如果条件定义了一个独立临床场景，且 action-target-applicability 逻辑不同，则不要强行匹配。
+
+====================
+八、候选召回与 alignment_score
+====================
+
+先为每条新版 assertion 搜索所有合理的旧版候选，不要只比较相同 source_statement_id，因为不同版本的章节编号会变化。
+
+候选召回优先级：
+
+1. head entity 相同或高度相似。
+2. relation 相同或属于兼容组。
+3. tail entity 相同或高度相似。
+4. source_section 或 clinical_topic 相似。
+5. condition anchor、condition raw_text 和 qualifier 有语义重叠。
+
+alignment_score 表示两个 assertion 属于同一临床问题的置信度，范围为 0 到 1。
+
+评分时参考以下权重：
+
+- head entity：0.35
+- relation：0.25
+- tail entity：0.25
+- conditions / qualifiers：0.10
+- section / clinical topic：0.05
+
+但最终分数必须反映临床语义判断，而不是机械词面相似度。
+
+建议解释：
+
+- 0.90-1.00：核心 action-target 几乎确定相同
+- 0.80-0.89：高度可信，存在明显条件或措辞变化
+- 0.70-0.79：可以匹配，但需要重点审查
+- 0.55-0.69：弱候选，只有临床语义充分支持时才接受
+- <0.55：通常不接受为 MATCHED
+
+不要因为两个 assertion 有较高文本相似度就忽略不同治疗对象、不同目标指标或独立临床场景。
+
+====================
+九、SPLIT、MERGE 与完整覆盖
+====================
+
+允许：
+
+- 一个旧 assertion 对应多个新 assertion：SPLIT
+- 多个旧 assertion 对应一个新 assertion：MERGE
+- 多个旧 assertion 对应多个新 assertion：MANY_TO_MANY
+
+先完成全部 MATCHED pair，再根据匹配计数设置 evolution_pattern：
+
+- source 只出现一次且 target 只出现一次 -> ONE_TO_ONE
+- 同一 source 对应多个 target -> SPLIT
+- 多个 source 对应同一 target -> MERGE
+- source 和 target 两侧都存在多重对应 -> MANY_TO_MANY
+
+完整覆盖要求：
+
+1. 每个新版 assertion 必须至少出现在一条 MATCHED 或 ADDED 记录中。
+2. 每个旧版 assertion 必须至少出现在一条 MATCHED 或 REMOVED 记录中。
+3. 不允许同一个新版 assertion 同时标记为 MATCHED 和 ADDED。
+4. 不允许同一个旧版 assertion 同时标记为 MATCHED 和 REMOVED。
+5. SPLIT / MERGE 必须有明确 clause-level 语义依据，不能为了提高覆盖率而制造多重匹配。
+
+====================
+十、输出 schema
+====================
+
+输出一个 JSONL 文件：
+
+outputs/KG/TEMPORAL/assertion_alignment_decisions_{FROM_YEAR}_{TO_YEAR}.jsonl
+
+MATCHED 行：
+
+{
+  "from_assertion_id": "A_KDIGO2021_...",
+  "to_assertion_id": "A_KDIGO2025_...",
+  "from_claim_id": "KDIGO2021_...",
+  "to_claim_id": "KDIGO2025_...",
+  "from_year": 2021,
+  "to_year": 2025,
+  "alignment_status": "MATCHED",
+  "is_same_clinical_question": true,
+  "alignment_score": 0.91,
+  "evolution_pattern": "ONE_TO_ONE",
+  "shared_clinical_core": "Use of the same intervention for the same IgAN treatment objective.",
+  "brief_reason": "Both assertions address the same intervention and clinical target; the newer assertion adds a risk-based applicability condition."
+}
+
+ADDED 行：
+
+{
+  "from_assertion_id": null,
+  "to_assertion_id": "A_KDIGO2025_...",
+  "from_claim_id": null,
+  "to_claim_id": "KDIGO2025_...",
+  "from_year": 2021,
+  "to_year": 2025,
+  "alignment_status": "ADDED",
+  "is_same_clinical_question": false,
+  "alignment_score": 0.0,
+  "evolution_pattern": null,
+  "shared_clinical_core": null,
+  "brief_reason": "No clinically equivalent predecessor assertion was found in the older KG."
+}
+
+REMOVED 行：
+
+{
+  "from_assertion_id": "A_KDIGO2021_...",
+  "to_assertion_id": null,
+  "from_claim_id": "KDIGO2021_...",
+  "to_claim_id": null,
+  "from_year": 2021,
+  "to_year": 2025,
+  "alignment_status": "REMOVED",
+  "is_same_clinical_question": false,
+  "alignment_score": 0.0,
+  "evolution_pattern": null,
+  "shared_clinical_core": null,
+  "brief_reason": "No clinically equivalent successor assertion was found in the newer KG."
+}
+
+字段要求：
+
+- assertion_id 和 claim_id 必须从输入文件原样复制。
+- 不得发明 ID。
+- alignment_score 必须是 0 到 1 的数字。
+- MATCHED 的 is_same_clinical_question 必须为 true。
+- ADDED / REMOVED 的 is_same_clinical_question 必须为 false。
+- MATCHED 的 evolution_pattern 必须是 ONE_TO_ONE、SPLIT、MERGE、MANY_TO_MANY 之一。
+- ADDED / REMOVED 的 evolution_pattern 必须为 null。
+- MATCHED 的 shared_clinical_core 必须非空，只描述不变的临床核心，不能包含 NARROWED、EXPANDED 等变化判断。
+- ADDED / REMOVED 的 shared_clinical_core 必须为 null。
+- brief_reason 使用简短、可审查的英文说明，不要输出长篇推理过程。
+
+====================
+十一、最终自检
+====================
+
+输出前逐条检查：
+
+1. 只比较 ClaimAssertion，不生成 Claim-to-Claim 对齐。
+2. 所有 MATCHED pair 都满足同一临床问题定义。
+3. 不能仅凭相同疾病 head 建立匹配。
+4. 不同治疗对象不能误匹配。
+5. 不同治疗目标指标不能误匹配。
+6. 儿童、妊娠、族群和其他独立场景没有被机械地当作普通范围收窄。
+7. 条件属于对应 assertion，而不是同一 claim 中其他 assertion。
+8. 每个新版 assertion 都被 MATCHED 或 ADDED 覆盖。
+9. 每个旧版 assertion 都被 MATCHED 或 REMOVED 覆盖。
+10. evolution_pattern 与全局匹配计数一致。
+11. MATCHED 的 shared_clinical_core 能概括共同的 action-target，但没有提前判断变化类型。
+12. 所有 ID 都来自输入。
+13. 每行是一个合法 JSON 对象。
+14. JSONL 行之间不要加逗号。
+15. 不要输出 markdown 代码围栏。
+16. 不要输出变化类型。
+17. 不要输出 EVOLVES_TO edge。
+18. 不要输出解释文字或处理日志。
+
+====================
+十二、响应格式
+====================
+
+请生成一个可下载文件：
+
+FILE: outputs/KG/TEMPORAL/assertion_alignment_decisions_{FROM_YEAR}_{TO_YEAR}.jsonl
+
+文件中只包含 JSONL 行。
+不要生成其他文件。
+不要输出 markdown。
+不要输出说明文字。
+
+现在处理以下配置和已上传文件：
+
+FROM_VERSION:
+<填写 KDIGO2012 或 KDIGO2021>
+
+TO_VERSION:
+<填写 KDIGO2021 或 KDIGO2025>
+
+FROM_YEAR:
+<填写 2012 或 2021>
+
+TO_YEAR:
+<填写 2021 或 2025>
+
+UPLOADED_FILES:
+<确认已上传旧版本和新版本各 6 个 KG JSONL 文件>

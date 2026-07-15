@@ -1,0 +1,6 @@
+entity_id,entity_type,canonical_name,aliases,namespace,umls_cui,normalization_status
+LOCAL:ClinicalState:clinical_risk_of_progression,ClinicalState,clinical risk of progression,clinical risk of progression,LOCAL,,local_accepted
+LOCAL:Intervention:International_IgAN_Prediction_Tools,Intervention,International IgAN Prediction Tools,International IgAN Prediction Tools,LOCAL,,local_accepted
+LOCAL:Intervention:clinical_trial,Intervention,clinical trial,clinical trial,LOCAL,,local_accepted
+LOCAL:PathologyOrClassification:KDIGO_2024_Clinical_Practice_Guideline,PathologyOrClassification,KDIGO 2024 Clinical Practice Guideline,KDIGO 2024 Clinical Practice Guideline,LOCAL,,local_accepted
+LOCAL:Population:pregnancy,Population,pregnancy,pregnancy,LOCAL,,local_accepted

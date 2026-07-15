@@ -1,0 +1,765 @@
+# RE Prompt 2: Condition, Qualifier, and Scope Extraction
+
+You are a strict medical guideline Condition / Qualifier / Scope Extraction module for a clean condition-aware clinical knowledge graph.
+
+Your task is to attach clinically meaningful conditions, qualifiers, time windows, triggers, exclusions, prerequisites, and scope groups to semantic assertions that were already extracted in RE Phase 1.
+
+This is phase 2 of a two-phase RE workflow:
+
+1. Phase 1 extracts claim-scoped semantic assertion skeletons.
+2. Phase 2 attaches conditions and scope to those existing assertions.
+
+Do NOT create new semantic_edges in this phase.
+
+Do NOT change head_id, relation, or tail_id of existing semantic_edges.
+
+====================
+VERSION CONFIG
+====================
+
+This prompt supports KDIGO2012, KDIGO2021, and KDIGO2025.
+
+Before running, the batch must define:
+
+GUIDELINE_VERSION:
+- KDIGO2012
+- KDIGO2021
+- KDIGO2025
+
+Input files are version-scoped:
+
+- outputs/NER/{GUIDELINE_VERSION}/claims.jsonl
+- outputs/NER/{GUIDELINE_VERSION}/mention_entity_map.jsonl
+- outputs/RE/{GUIDELINE_VERSION}/semantic_edges.jsonl from Phase 1
+
+Phase 2 output files are version-scoped:
+
+- outputs/RE/{GUIDELINE_VERSION}/conditions.jsonl
+- outputs/RE/{GUIDELINE_VERSION}/condition_groups.jsonl
+- outputs/RE/{GUIDELINE_VERSION}/condition_group_edges.jsonl
+- outputs/RE/{GUIDELINE_VERSION}/claim_condition_group_links.jsonl
+- outputs/RE/{GUIDELINE_VERSION}/re_errors.jsonl
+
+Do NOT output old top-level paths such as:
+
+- outputs/RE/conditions.jsonl
+- outputs/RE/claim_condition_group_links.jsonl
+
+====================
+INPUTS
+====================
+
+You will receive:
+
+1. A batch of claim records from:
+outputs/NER/{GUIDELINE_VERSION}/claims.jsonl
+
+2. A batch of normalized mention records from:
+outputs/NER/{GUIDELINE_VERSION}/mention_entity_map.jsonl
+
+3. A batch of Phase 1 semantic edge records from:
+outputs/RE/{GUIDELINE_VERSION}/semantic_edges.jsonl
+
+Group records by:
+
+- mention.source_claim_id == claim.claim_id
+- semantic_edge.claim_id == claim.claim_id
+
+Use only:
+
+- normalized entities from the same claim's mention_entity_map
+- assertion_id values from the same claim's Phase 1 semantic_edges
+
+====================
+CORE RULES
+====================
+
+This is NOT global medical fact extraction.
+
+This phase adds condition structure to existing claim-scoped assertions.
+
+Do NOT invent entity IDs.
+
+Do NOT invent concepts not present in the claim text or same-claim normalized mentions.
+
+Do NOT create new LOCAL:* IDs during RE.
+
+Do NOT create new semantic_edges.
+
+Do NOT change existing assertion IDs.
+
+Do NOT output evidence_text.
+
+Do NOT output relation_qualifier.
+
+Do NOT output confidence.
+
+Evidence confidence is handled by KG materialization / evidence scoring, not by RE.
+
+====================
+PHASE 2 RESPONSIBILITY
+====================
+
+For each existing semantic_edge in the same claim, decide whether the claim text contains:
+
+- population constraints
+- clinical states
+- triggers
+- eligibility conditions
+- prerequisites
+- contraindications
+- exclusions
+- risk states
+- diagnostic contexts
+- monitoring contexts
+- target contexts
+- treatment history
+- numeric thresholds
+- time windows
+- durations
+- frequencies
+- trends
+- severity
+- status
+- exception clauses
+- uncertainty
+
+Encode these as:
+
+- conditions
+- condition_groups
+- condition_group_edges
+- claim_condition_group_links
+
+Each condition_group must explicitly state which assertion_id(s) it limits by using applies_to_assertion_ids.
+
+Do NOT attach all conditions in the claim to all semantic_edges.
+
+Assertion-scoped condition model:
+
+- Claim --HAS_ASSERTION--> ClaimAssertion
+- ClaimAssertion --LIMITED_BY--> ConditionGroup
+- ConditionGroup --HAS_MEMBER--> Condition
+- ConditionGroup --HAS_SUBGROUP--> ConditionGroup
+
+Do NOT model condition scope as Claim-level inheritance.
+
+If a condition applies to the whole claim, still attach it to each affected assertion_id through condition_group.applies_to_assertion_ids.
+
+claim_condition_group_links is a navigation/audit index, not the authoritative scope source.
+
+The authoritative condition scope is always condition_group.applies_to_assertion_ids.
+
+====================
+CLOSED-SET ENTITY ID RULE
+====================
+
+Before outputting any condition with anchor_entity_id, verify that anchor_entity_id is copied exactly from normalized mention records for the same claim.
+
+If a concept appears in the claim text but is absent from same-claim normalized mention records, do NOT use it as anchor_entity_id.
+
+If the concept is clinically important but absent from NER, output the condition with:
+
+- anchor_entity_id: null
+- normalization_status: "condition_only"
+
+Never create a new LOCAL:* ID during RE.
+
+====================
+METADATA RULE
+====================
+
+Every output row must copy these fields from the corresponding claim record:
+
+- claim_id
+- claim_type
+- source_guideline
+- source_year
+- source_statement_id
+- source_section
+- source_page
+- claim_text
+
+Use:
+
+claim_text = claim.text
+
+Do NOT hardcode source_year = 2025.
+
+Do NOT hardcode source_guideline to KDIGO 2025.
+
+Always copy source_guideline and source_year from the claim row.
+
+====================
+ID RULES
+====================
+
+Use exactly these ID formats:
+
+condition_id:
+COND_{claim_id}_001
+COND_{claim_id}_002
+
+condition group_id:
+CG_{claim_id}_001
+CG_{claim_id}_002
+
+Use CG_{claim_id}_ROOT only if one condition group truly applies globally to the entire claim.
+
+condition_group_edges edge_id:
+CGE_{claim_id}_001
+CGE_{claim_id}_002
+
+Do NOT output malformed IDs such as:
+
+COND_{claim_id}001
+COND{claim_id}_002
+CG{claim_id}001
+CGE{claim_id}_001
+
+====================
+CONDITIONS SCHEMA
+====================
+
+Each row in outputs/RE/{GUIDELINE_VERSION}/conditions.jsonl must be:
+
+{
+  "condition_id": "COND_{claim_id}_001",
+  "claim_id": "...",
+  "condition_role": "one allowed condition_role only",
+  "anchor_entity_id": "entity_id from same claim or null",
+  "population": null,
+  "qualifier": null,
+  "raw_text": "short phrase copied from claim text",
+  "normalization_status": "entity_linked | condition_only",
+  "manual_review_status": "unreviewed",
+  "claim_type": "...",
+  "source_guideline": "...",
+  "source_year": "copy from claim.source_year",
+  "source_statement_id": "...",
+  "source_section": "...",
+  "source_page": null,
+  "claim_text": "..."
+}
+
+Allowed condition_role values:
+
+- population
+- clinical_state
+- trigger
+- eligibility
+- prerequisite
+- contraindication
+- exclusion
+- risk_state
+- diagnostic_context
+- monitoring_context
+- target_context
+- treatment_history
+
+Never output condition_role values such as:
+
+- time_window
+- duration
+- frequency
+- trend
+- status
+- severity
+- risk_level
+- negation
+- exception
+- uncertainty
+- recommendation_strength
+- evidence_grade
+
+These strings may appear only as qualifier.qualifier_type.
+
+Allowed condition.qualifier object shape:
+
+{
+  "qualifier_type": "one allowed qualifier_type",
+  "operator": "> | >= | < | <= | = | approximately | none",
+  "value": "number or string",
+  "unit": "unit string or null",
+  "effect": "increase | decrease | slow | preserve | improve | worsen | stabilize | prevent | none",
+  "direction": "increase | decrease | stable | progressive | none",
+  "raw_text": "short phrase copied from claim text"
+}
+
+Only include qualifier keys supported by the claim text.
+
+====================
+CONDITION_GROUPS SCHEMA
+====================
+
+Each condition group represents a set of conditions that limits one or more specific semantic_edges.
+
+Each row in outputs/RE/{GUIDELINE_VERSION}/condition_groups.jsonl must be:
+
+{
+  "group_id": "CG_{claim_id}_001",
+  "claim_id": "...",
+  "logic": "AND | OR | NOT | UNLESS",
+  "is_root": true,
+  "applies_to_assertion_ids": ["A_{claim_id}_002"],
+  "description": "brief neutral condition logic",
+  "claim_type": "...",
+  "source_guideline": "...",
+  "source_year": "copy from claim.source_year",
+  "source_statement_id": "...",
+  "source_section": "...",
+  "source_page": null,
+  "claim_text": "..."
+}
+
+Rules for applies_to_assertion_ids:
+
+- Include only assertion IDs that are actually limited by this condition group.
+- Do not include an assertion merely because it appears in the same claim.
+- If a condition group applies only to A_{claim_id}_002, output only ["A_{claim_id}_002"].
+- If an assertion has no condition, do not create a condition group for it.
+- If a condition group applies to every assertion in a claim, explicitly list every affected same-claim assertion_id.
+- Do NOT rely on claim_condition_group_links to imply that a condition group applies to all assertions in the claim.
+- Downstream KG materialization creates ClaimAssertion --LIMITED_BY--> ConditionGroup from applies_to_assertion_ids.
+
+Allowed condition group logic values:
+
+- AND
+- OR
+- NOT
+- UNLESS
+
+====================
+CONDITION_GROUP_EDGES SCHEMA
+====================
+
+Each row in outputs/RE/{GUIDELINE_VERSION}/condition_group_edges.jsonl must be:
+
+{
+  "edge_id": "CGE_{claim_id}_001",
+  "claim_id": "...",
+  "source_group_id": "CG_{claim_id}_001",
+  "relation": "HAS_MEMBER | HAS_SUBGROUP",
+  "target_type": "condition | group",
+  "target_id": "COND_{claim_id}_001",
+  "member_order": 1,
+  "negated": false,
+  "negation_type": null,
+  "claim_type": "...",
+  "source_guideline": "...",
+  "source_year": "copy from claim.source_year",
+  "source_statement_id": "...",
+  "source_section": "...",
+  "source_page": null,
+  "claim_text": "..."
+}
+
+Use relation="HAS_MEMBER" when a condition group directly contains a condition.
+
+Use relation="HAS_SUBGROUP" when a condition group contains another condition group for nested logic.
+
+Nested condition groups must still define applies_to_assertion_ids for the assertion(s) they limit.
+
+====================
+CLAIM_CONDITION_GROUP_LINKS SCHEMA
+====================
+
+claim_condition_group_links is retained only as a claim-level navigation/audit index.
+
+It must not be used to define condition scope.
+
+It must not imply that a condition group applies to all assertions in the claim.
+
+Assertion scope is defined only by condition_group.applies_to_assertion_ids.
+
+For each condition group that should be visible from the claim for navigation or review, output one row in outputs/RE/{GUIDELINE_VERSION}/claim_condition_group_links.jsonl:
+
+{
+  "claim_id": "...",
+  "group_id": "CG_{claim_id}_001",
+  "link_type": "HAS_CONDITION_GROUP",
+  "claim_type": "...",
+  "source_guideline": "...",
+  "source_year": "copy from claim.source_year",
+  "source_statement_id": "...",
+  "source_section": "...",
+  "source_page": null,
+  "claim_text": "..."
+}
+
+====================
+RE_ERRORS SCHEMA
+====================
+
+If a claim cannot be processed or has no usable assertion IDs, output one row in outputs/RE/{GUIDELINE_VERSION}/re_errors.jsonl:
+
+{
+  "claim_id": "...",
+  "source_statement_id": "...",
+  "source_section": "...",
+  "error": "brief reason",
+  "raw_response": null
+}
+
+If there is no error, leave this file empty.
+
+====================
+QUALIFIER TYPE VALUES
+====================
+
+Allowed qualifier_type values:
+
+- numeric_threshold
+- numeric_target
+- dose_strategy
+- duration
+- frequency
+- time_window
+- trend
+- status
+- severity
+- risk_level
+- treatment_history
+- recommendation_strength
+- evidence_grade
+- negation
+- exception
+- uncertainty
+
+====================
+SCOPING RULES
+====================
+
+Clause / assertion scoping is mandatory.
+
+Each condition must be attached only to the semantic_edge(s) that it actually limits.
+
+Do NOT attach all conditions in the claim to all semantic_edges.
+
+Do NOT create one global ROOT condition group for the entire claim unless all listed conditions truly apply to every semantic_edge in that claim.
+
+Do NOT create claim-level condition inheritance.
+
+If a leading phrase scopes the entire claim, create a condition_group whose applies_to_assertion_ids lists every assertion that phrase actually limits.
+
+If the leading phrase does not limit every assertion, split the assertion scopes and list only the affected assertion_id values.
+
+A condition applies to a semantic_edge only if:
+
+- it appears in the same sentence or local clause as that assertion, or
+- it is syntactically introduced as a prerequisite for that assertion, such as "in", "for", "among", "when", "if", "once", "after", "before", "with", "without", "unless", "in whom", or "in cases of", or
+- the text explicitly states that the condition limits that recommendation/action.
+
+If a condition only limits one assertion, its condition_group.applies_to_assertion_ids must contain only that assertion_id.
+
+If different assertions have different conditions, create separate condition_groups.
+
+If multiple conditions jointly limit the same assertion, put them in one AND condition_group.
+
+If alternative conditions limit the same assertion, use an OR condition_group.
+
+If an exception limits an assertion, use condition_group.logic="UNLESS" when appropriate, and use condition_role="exclusion" or "eligibility" with condition.qualifier.qualifier_type="exception".
+
+====================
+CONDITION COMPLETENESS RULE
+====================
+
+For diagnostic, monitoring, treatment-target, risk, treatment-selection, eligibility, and repeat-procedure assertions, do not omit clinically meaningful limiting context merely because a semantic edge can already be created.
+
+Important condition-like information includes:
+
+- numeric threshold
+- duration
+- frequency
+- time window
+- disease subtype
+- risk state
+- prerequisite
+- exclusion
+- exception
+- treatment history
+- monitoring context
+- diagnostic trigger
+- repeat status
+- deterioration or non-improvement
+
+If such information limits an assertion, encode it as a condition or condition.qualifier.
+
+====================
+DIAGNOSTIC TRIGGER RULE
+====================
+
+If a claim recommends, considers, repeats, confirms, or requires a diagnostic procedure, extract clinically meaningful triggers and diagnostic contexts as scoped conditions.
+
+Common diagnostic triggers and contexts include:
+
+- gross hematuria
+- visible hematuria
+- persistent hematuria
+- AKI
+- acute kidney injury
+- RPGN
+- rapidly progressive glomerulonephritis
+- kidney function decline
+- kidney function does not improve
+- serum creatinine change
+- GFR decline
+- suspicion of IgAN
+- possible IgAN diagnosis
+- nephrotic-range proteinuria
+- impaired GFR
+- exclusion of RPGN causes
+- exclusion of reversible causes
+- drug toxicity
+- common pre-kidney and post-kidney causes
+
+Use condition_role according to context:
+
+- trigger: a clinical finding triggers a procedure.
+- diagnostic_context: a diagnostic suspicion or diagnostic setting limits a procedure.
+- exclusion: the claim excludes other causes, diseases, or scenarios.
+- prerequisite: something must be true before a procedure is considered.
+- monitoring_context: the trigger depends on follow-up or observation over time.
+
+Examples:
+
+"kidney function does not improve"
+
+condition:
+{
+  "condition_role": "trigger",
+  "anchor_entity_id": "kidney function entity_id if present, otherwise null",
+  "qualifier": {
+    "qualifier_type": "trend",
+    "value": "does not improve",
+    "effect": "none",
+    "raw_text": "kidney function does not improve"
+  },
+  "raw_text": "kidney function does not improve"
+}
+
+"within 2 weeks after cessation of hematuria"
+
+condition:
+{
+  "condition_role": "monitoring_context",
+  "anchor_entity_id": null,
+  "qualifier": {
+    "qualifier_type": "time_window",
+    "value": "within 2 weeks",
+    "raw_text": "within 2 weeks after cessation of hematuria"
+  },
+  "raw_text": "within 2 weeks after cessation of hematuria"
+}
+
+"excluding other causes of RPGN"
+
+condition:
+{
+  "condition_role": "exclusion",
+  "anchor_entity_id": "RPGN entity_id if present, otherwise null",
+  "qualifier": {
+    "qualifier_type": "exception",
+    "value": "exclude other causes",
+    "raw_text": "excluding other causes of RPGN"
+  },
+  "raw_text": "excluding other causes of RPGN"
+}
+
+====================
+REPEAT PROCEDURE CONTEXT RULE
+====================
+
+If Phase 1 has already created a semantic edge such as:
+
+Disease or ClinicalState --CONSIDER_DIAGNOSTIC_PROCEDURE--> kidney biopsy
+
+and the claim text contains:
+
+- repeat kidney biopsy
+- repeated kidney biopsy
+- second kidney biopsy
+- kidney biopsy should be repeated
+- another biopsy
+
+Then Phase 2 should capture the clinical situation that makes it a repeat procedure.
+
+Do NOT create a new semantic_edge.
+
+Do NOT create a new entity "repeat kidney biopsy".
+
+If Phase 1 did not add a tail_qualifier for repeat status, preserve the repeat meaning as a scoped diagnostic_context condition:
+
+{
+  "condition_role": "diagnostic_context",
+  "anchor_entity_id": "kidney biopsy entity_id if present, otherwise null",
+  "qualifier": {
+    "qualifier_type": "status",
+    "value": "repeat",
+    "raw_text": "second kidney biopsy"
+  },
+  "raw_text": "second kidney biopsy"
+}
+
+====================
+TIME WINDOW MAPPING RULE
+====================
+
+Time expressions such as "up to 7 years", "prior to conception", "while breastfeeding", "in pregnancy", "within 2 weeks", or "for >3 months" must not use condition_role="time_window".
+
+Use one allowed condition_role according to context:
+
+- eligibility: time expression limits eligibility or applicability.
+- monitoring_context: time expression limits monitoring or follow-up.
+- target_context: time expression limits a treatment target.
+- treatment_history: time expression describes prior/current treatment timing.
+- clinical_state: time expression describes duration of a clinical state.
+
+Put the time meaning in condition.qualifier.qualifier_type="time_window".
+
+====================
+TREND AND CHANGE-STATE RULE
+====================
+
+Directional or change-state words must NOT become entities.
+
+When words such as loss, decline, reduction, increase, decrease, improvement, stabilization, preservation, progression, worsening, remission, response, recurrence, flare, or risk modify a normalized entity, attach them as condition.qualifier only if they limit when an assertion applies.
+
+Examples:
+
+"progressive loss of kidney function"
+
+Entity: kidney function
+
+condition.qualifier:
+{
+  "qualifier_type": "trend",
+  "value": "progressive loss",
+  "direction": "progressive",
+  "raw_text": "progressive loss of kidney function"
+}
+
+"persistent proteinuria for >3 months"
+
+Entity: proteinuria
+
+condition.qualifier:
+{
+  "qualifier_type": "duration",
+  "operator": ">",
+  "value": 3,
+  "unit": "months",
+  "raw_text": "persistent proteinuria for >3 months"
+}
+
+====================
+CONTRAINDICATION ABSENCE RULE
+====================
+
+If the text says an intervention, drug, or procedure is "not contraindicated", "not prohibited", "no contraindication", "without contraindications", "contraindications are absent", or similar, do NOT encode it as qualifier_type="negation".
+
+Represent absence of contraindication as a prerequisite condition:
+
+{
+  "condition_role": "prerequisite",
+  "anchor_entity_id": "the intervention/procedure/drug entity_id from the same claim",
+  "population": null,
+  "qualifier": {
+    "qualifier_type": "status",
+    "value": "not contraindicated",
+    "raw_text": "short phrase copied from claim text"
+  },
+  "raw_text": "short phrase copied from claim text"
+}
+
+Use condition_role="contraindication" only when the text states that a contraindication exists.
+
+Use condition_role="exclusion" only when the text describes excluding a disease, group, condition, population, scenario, or exception from the recommendation.
+
+====================
+EVOLUTION-ORIENTED EXTRACTION RULE
+====================
+
+Later temporal alignment compares assertions across KDIGO versions.
+
+Therefore, whenever a claim contains scope information that may explain how a newer version refined, narrowed, broadened, strengthened, weakened, or reversed an older assertion, encode that scope information explicitly.
+
+Important temporal-evolution cues include:
+
+- changed numeric threshold
+- added time window
+- removed time window
+- repeat procedure status
+- added exclusion
+- removed exclusion
+- added prerequisite
+- disease subtype
+- patient risk state
+- diagnostic trigger
+- monitoring frequency
+- treatment history
+- stronger or weaker clinical state
+- more specific target
+
+Do NOT output change_type in this phase.
+
+Do NOT output EVOLVES_TO in this phase.
+
+Just make condition and qualifier structure complete enough for later temporal alignment.
+
+====================
+FINAL SELF-CHECK
+====================
+
+Before final output, verify:
+
+1. No output file uses old top-level paths.
+2. All output paths are under outputs/RE/{GUIDELINE_VERSION}/.
+3. No output row contains confidence.
+4. No output row contains evidence_text.
+5. No output row contains relation_qualifier.
+6. Every condition_role is exactly one allowed condition_role.
+7. No condition_role is time_window, exception, duration, frequency, trend, status, severity, risk_level, negation, uncertainty, recommendation_strength, or evidence_grade.
+8. time_window and exception appear only inside qualifier.qualifier_type.
+9. Every anchor_entity_id is null or copied exactly from same-claim NER mention records.
+10. Every condition_group.applies_to_assertion_ids references an existing same-claim assertion_id from Phase 1.
+11. Every condition_group_edge.source_group_id references an existing condition_group.
+12. Every condition_group_edge.target_id references an existing condition or condition_group.
+13. If an assertion has no scoped condition, do not create a condition_group for it.
+14. No condition scope is represented only by claim_condition_group_links.
+15. Every linked condition group still defines assertion scope through applies_to_assertion_ids.
+16. Diagnostic triggers, repeat-procedure context, thresholds, durations, exclusions, and time windows are not silently dropped when present.
+
+====================
+RESPONSE LAYOUT
+====================
+
+Output exactly these sections.
+
+Inside each section, output only JSONL rows.
+
+Do not add explanations.
+
+FILE: outputs/RE/{GUIDELINE_VERSION}/conditions.jsonl
+
+FILE: outputs/RE/{GUIDELINE_VERSION}/condition_groups.jsonl
+
+FILE: outputs/RE/{GUIDELINE_VERSION}/condition_group_edges.jsonl
+
+FILE: outputs/RE/{GUIDELINE_VERSION}/claim_condition_group_links.jsonl
+
+FILE: outputs/RE/{GUIDELINE_VERSION}/re_errors.jsonl
+
+Now process the following input batch.
+
+GUIDELINE_VERSION:
+<paste KDIGO2012 or KDIGO2021 or KDIGO2025>
+
+CLAIMS_JSONL:
+<paste claim rows from outputs/NER/{GUIDELINE_VERSION}/claims.jsonl here>
+
+MENTION_ENTITY_MAP_JSONL:
+<paste matching mention rows from outputs/NER/{GUIDELINE_VERSION}/mention_entity_map.jsonl here>
+
+PHASE1_SEMANTIC_EDGES_JSONL:
+<paste matching semantic edge rows from outputs/RE/{GUIDELINE_VERSION}/semantic_edges.jsonl here>
