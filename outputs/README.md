@@ -59,7 +59,7 @@ For the newly generated structured QA set, use explicit output paths:
 
 ```powershell
 python scripts\evaluate_mcq_neo4j_rag.py `
-  --questions qa\generated\KDIGO2025\kdigo2025_structured_single_choice_qa.jsonl `
+  --questions qa\unified_evaluation\kdigo2025_structured_generated_100.jsonl `
   --version KDIGO2025 `
   --source-year 2025 `
   --topk-each 20 `
@@ -71,7 +71,7 @@ python scripts\evaluate_mcq_neo4j_rag.py `
 
 ```powershell
 python scripts\evaluate_mcq_raw_claim_bm25_rag.py `
-  --questions qa\generated\KDIGO2025\kdigo2025_structured_single_choice_qa.jsonl `
+  --questions qa\unified_evaluation\kdigo2025_structured_generated_100.jsonl `
   --version KDIGO2025 `
   --source-year 2025 `
   --topk-each 20 `
@@ -86,4 +86,3 @@ python scripts\evaluate_mcq_raw_claim_bm25_rag.py `
 HTML visual reports are under:
 
 - `outputs/results/`
-
