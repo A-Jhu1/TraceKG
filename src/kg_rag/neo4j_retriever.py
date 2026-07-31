@@ -153,6 +153,55 @@ class Neo4jHTTPClient:
         return rows
 
 
+class Neo4jAssertionRetriever:
+    """Retrieve one independently ranked candidate per ClaimAssertion."""
+
+    def __init__(self, client: Any, *, source_year: int | None = None):
+        self.client = client
+        self.source_year = source_year
+
+    def search(self, query: str, topk: int = 20) -> list[dict[str, Any]]:
+        terms = query_terms(query)
+        preferred_relations = preferred_relations_for_query(query)
+        try:
+            rows = self.client.run(
+                build_neo4j_assertion_search_statement(),
+                {
+                    "terms": terms,
+                    "preferred_relations": preferred_relations,
+                    "source_year": self.source_year,
+                    "limit": int(topk),
+                },
+            )
+        except Exception as exc:  # pragma: no cover - exercised through fake client tests
+            if isinstance(exc, Neo4jConnectionError):
+                raise
+            raise Neo4jConnectionError(
+                "Unable to query Neo4j. Check NEO4J_HTTP_URL, database credentials, "
+                "and whether the SSH tunnel / Neo4j HTTP service is running. "
+                f"Original error: {exc}"
+            ) from exc
+
+        results: list[dict[str, Any]] = []
+        for rank, row in enumerate(rows, start=1):
+            item = row_to_assertion_item(row)
+            candidate_id = str(item.get("candidate_id") or "")
+            results.append(
+                {
+                    "candidate_id": candidate_id,
+                    "claim_id": item.get("claim_id"),
+                    "assertion_id": item.get("assertion_id"),
+                    "rank": rank,
+                    "score": float(row.get("neo4j_score") or 0.0),
+                    "source": "neo4j",
+                    "matched_entities": row.get("matched_entities") or [],
+                    "matched_relations": row.get("matched_relations") or [],
+                    "item": item,
+                }
+            )
+        return results
+
+
 class Neo4jClaimRetriever:
     """Retrieve claim-centered evidence candidates directly from Neo4j."""
 
@@ -200,6 +249,109 @@ class Neo4jClaimRetriever:
                 }
             )
         return results
+
+
+def build_neo4j_assertion_search_statement() -> str:
+    """Return the Assertion-centered Cypher used by the active retriever."""
+    return """
+MATCH (c:Claim)-[:HAS_ASSERTION]->(a:ClaimAssertion)
+WHERE ($source_year IS NULL OR c.source_year = $source_year)
+OPTIONAL MATCH (a)-[:HAS_HEAD_ENTITY]->(h:Entity)
+OPTIONAL MATCH (a)-[:HAS_TAIL_ENTITY]->(t:Entity)
+OPTIONAL MATCH (h)-[sem]->(t)
+WHERE sem.assertion_id = a.assertion_id
+WITH c, a, h, t, sem
+OPTIONAL MATCH (a)-[:LIMITED_BY]->(root:ConditionGroup)
+OPTIONAL MATCH (root)-[:HAS_SUBGROUP*0..]->(cg:ConditionGroup)
+OPTIONAL MATCH (cg)-[:HAS_MEMBER]->(cond:Condition)
+OPTIONAL MATCH (cond)-[:ANCHORED_TO]->(anchor:Entity)
+WITH
+  c,
+  a,
+  h,
+  t,
+  sem,
+  collect(DISTINCT cg { .* }) AS condition_groups,
+  collect(DISTINCT cond {
+    .*,
+    anchor_entity: anchor.canonical_name,
+    anchor_entity_type: anchor.entity_type
+  }) AS conditions,
+  [name IN collect(DISTINCT h.canonical_name) + collect(DISTINCT t.canonical_name) +
+    collect(DISTINCT anchor.canonical_name) WHERE name IS NOT NULL] AS entity_names
+WITH
+  c,
+  a,
+  h,
+  t,
+  sem,
+  condition_groups,
+  conditions,
+  entity_names,
+  size([term IN $terms WHERE toLower(toString(coalesce(c.claim_text, ""))) CONTAINS toLower(toString(term))]) AS text_hits,
+  size([name IN entity_names WHERE any(term IN $terms WHERE
+    toLower(toString(name)) CONTAINS toLower(toString(term)) OR
+    toLower(toString(term)) CONTAINS toLower(toString(name)))]) AS entity_hits,
+  CASE WHEN coalesce(type(sem), a.relation) IN $preferred_relations THEN 1 ELSE 0 END AS relation_hits,
+  size([cond IN conditions WHERE any(term IN $terms WHERE
+    toLower(toString(coalesce(cond.raw_text, ""))) CONTAINS toLower(toString(term)))]) AS condition_hits,
+  size([term IN $terms WHERE
+    toLower(toString(coalesce(sem.head_qualifier_raw_text, ""))) CONTAINS toLower(toString(term)) OR
+    toLower(toString(coalesce(sem.tail_qualifier_raw_text, ""))) CONTAINS toLower(toString(term))
+  ]) AS qualifier_hits
+WITH
+  c,
+  a,
+  h,
+  t,
+  sem,
+  condition_groups,
+  conditions,
+  entity_names,
+  (text_hits + 2.0 * entity_hits + 1.5 * relation_hits + condition_hits + 2.0 * qualifier_hits) AS neo4j_score
+WHERE neo4j_score > 0
+RETURN
+  a.assertion_id AS candidate_id,
+  c { .* } AS claim,
+  {
+    assertion_id: a.assertion_id,
+    relation: coalesce(type(sem), a.relation),
+    head_entity_id: h.entity_id,
+    head_entity: h.canonical_name,
+    head_entity_type: h.entity_type,
+    tail_entity_id: t.entity_id,
+    tail_entity: t.canonical_name,
+    tail_entity_type: t.entity_type,
+    polarity: a.polarity,
+    modality: a.modality,
+    valid_status: a.valid_status,
+    head_qualifier_type: sem.head_qualifier_type,
+    head_qualifier_operator: sem.head_qualifier_operator,
+    head_qualifier_value: sem.head_qualifier_value,
+    head_qualifier_unit: sem.head_qualifier_unit,
+    head_qualifier_effect: sem.head_qualifier_effect,
+    head_qualifier_direction: sem.head_qualifier_direction,
+    head_qualifier_raw_text: sem.head_qualifier_raw_text,
+    tail_qualifier_type: sem.tail_qualifier_type,
+    tail_qualifier_operator: sem.tail_qualifier_operator,
+    tail_qualifier_value: sem.tail_qualifier_value,
+    tail_qualifier_unit: sem.tail_qualifier_unit,
+    tail_qualifier_effect: sem.tail_qualifier_effect,
+    tail_qualifier_direction: sem.tail_qualifier_direction,
+    tail_qualifier_raw_text: sem.tail_qualifier_raw_text
+  } AS assertion,
+  conditions,
+  condition_groups,
+  entity_names,
+  neo4j_score,
+  [name IN entity_names WHERE any(term IN $terms WHERE
+    toLower(toString(name)) CONTAINS toLower(toString(term)) OR
+    toLower(toString(term)) CONTAINS toLower(toString(name)))] AS matched_entities,
+  CASE WHEN coalesce(type(sem), a.relation) IN $preferred_relations
+    THEN [coalesce(type(sem), a.relation)] ELSE [] END AS matched_relations
+ORDER BY neo4j_score DESC, a.assertion_id ASC
+LIMIT $limit
+""".strip()
 
 
 def build_neo4j_claim_search_statement() -> str:
@@ -355,6 +507,55 @@ def row_to_claim_item(row: dict[str, Any]) -> dict[str, Any]:
         "assertions": assertions,
         "conditions": conditions,
         "condition_groups": condition_groups,
+        "entity_names": entity_names,
+        "neo4j_score": _number_or_default(row.get("neo4j_score"), 0.0),
+    }
+    item["evidence_text"] = build_evidence_text(item)
+    return item
+
+
+def row_to_assertion_item(row: dict[str, Any]) -> dict[str, Any]:
+    """Convert one Assertion-centered Neo4j row into a retrieval item."""
+    claim = dict(row.get("claim") or {})
+    assertion = dict(row.get("assertion") or {})
+    if not assertion:
+        assertions = _clean_list(row.get("assertions"))
+        assertion = dict(assertions[0]) if assertions else {}
+    assertion_id = str(
+        row.get("candidate_id")
+        or assertion.get("assertion_id")
+        or claim.get("claim_id")
+        or ""
+    )
+    conditions = _clean_list(row.get("conditions"))
+    condition_groups = _clean_list(row.get("condition_groups"))
+    entity_names = unique_preserve_order(
+        [str(name) for name in _clean_list(row.get("entity_names"))]
+        + _entity_names_from_assertions([assertion] if assertion else [])
+        + _entity_names_from_conditions(conditions)
+    )
+    item = {
+        "candidate_id": assertion_id,
+        "assertion_id": assertion_id,
+        "claim_id": claim.get("claim_id"),
+        "claim_type": claim.get("claim_type"),
+        "clinical_topic": claim.get("clinical_topic"),
+        "claim_text": claim.get("claim_text") or "",
+        "source_year": claim.get("source_year"),
+        "source_guideline": claim.get("source_guideline"),
+        "source_statement_id": claim.get("source_statement_id"),
+        "source_section": claim.get("source_section"),
+        "strength": claim.get("strength"),
+        "evidence_grade": claim.get("evidence_grade"),
+        "grade": claim.get("grade"),
+        "valid_status": assertion.get("valid_status") or claim.get("valid_status"),
+        "C_current": _number_or_default(claim.get("C_current"), 0.5),
+        "assertions": [assertion] if assertion else [],
+        "conditions": conditions,
+        "condition_groups": condition_groups,
+        "matched_assertions": [assertion] if assertion else [],
+        "scoped_conditions": conditions,
+        "scoped_condition_groups": condition_groups,
         "entity_names": entity_names,
         "neo4j_score": _number_or_default(row.get("neo4j_score"), 0.0),
     }

@@ -6,12 +6,16 @@ import re
 from typing import Any
 
 from .text_utils import normalize_text, tokenize
-from .temporal_reranker import deduplicate_lineages
 
 SOURCE_WEIGHTS = {
     "kg": 0.60,
     "bm25": 0.40,
     "evolution": 0.55,
+}
+
+ITEM_SOURCE_PRIORITY = {
+    "neo4j": 3,
+    "evolution": 2,
 }
 
 CONDITION_KEYWORDS = [
@@ -95,32 +99,50 @@ def rrf_fusion(
     use_temporal: bool = True,
     temporal_intent: str = "CURRENT",
 ) -> list[dict[str, Any]]:
-    by_claim: dict[str, dict[str, Any]] = {}
+    by_candidate: dict[str, dict[str, Any]] = {}
     for source, results in result_lists.items():
         weight = SOURCE_WEIGHTS.get(source, 1.0)
         for fallback_rank, result in enumerate(results, start=1):
-            claim_id = str(result.get("claim_id") or result.get("item", {}).get("claim_id"))
-            if not claim_id:
+            item = result.get("item") or {}
+            candidate_id = str(
+                result.get("candidate_id")
+                or item.get("candidate_id")
+                or result.get("assertion_id")
+                or item.get("assertion_id")
+                or result.get("claim_id")
+                or item.get("claim_id")
+                or ""
+            )
+            if not candidate_id:
                 continue
+            claim_id = str(result.get("claim_id") or item.get("claim_id") or candidate_id)
             rank = int(result.get("rank") or fallback_rank)
-            entry = by_claim.setdefault(
-                claim_id,
+            entry = by_candidate.setdefault(
+                candidate_id,
                 {
+                    "candidate_id": candidate_id,
                     "claim_id": claim_id,
                     "rrf_score": 0.0,
                     "source_ranks": {},
                     "source_scores": {},
-                    "item": result.get("item") or {},
+                    "item": item,
+                    "_item_priority": ITEM_SOURCE_PRIORITY.get(source, 1),
                 },
             )
             entry["rrf_score"] += weight / (k + rank)
             entry["source_ranks"][source] = rank
             entry["source_scores"][source] = result.get("score")
-            if result.get("item"):
-                entry["item"] = result["item"]
+            if item:
+                incoming_priority = ITEM_SOURCE_PRIORITY.get(source, 1)
+                if incoming_priority > int(entry["_item_priority"]):
+                    entry["item"] = _merge_candidate_items(item, entry["item"])
+                    entry["_item_priority"] = incoming_priority
+                else:
+                    entry["item"] = _merge_candidate_items(entry["item"], item)
 
     fused: list[dict[str, Any]] = []
-    for entry in by_claim.values():
+    for entry in by_candidate.values():
+        entry = {key: value for key, value in entry.items() if key != "_item_priority"}
         item = entry["item"]
         c_current = clamp01(item.get("C_current", 0.5)) if use_confidence else 1.0
         rel_score = relation_match_score(query, item) if use_relation else 1.0
@@ -130,14 +152,7 @@ def rrf_fusion(
         temporal_condition_score = (
             clamp01(item.get("temporal_condition_score", 1.0)) if use_temporal else 1.0
         )
-        final_score = (
-            float(entry["rrf_score"])
-            * c_current
-            * rel_score
-            * cond_score
-            * ver_score
-            * temporal_score
-        )
+        final_score = float(entry["rrf_score"])
         fused.append(
             {
                 **entry,
@@ -150,9 +165,28 @@ def rrf_fusion(
                 "final_score": final_score,
             }
         )
-    fused.sort(key=lambda row: (-row["final_score"], row["claim_id"]))
-    fused = deduplicate_lineages(fused, intent=temporal_intent)
+    fused.sort(key=lambda row: (-row["final_score"], row["candidate_id"]))
     return fused[:topk]
+
+
+def _merge_candidate_items(
+    primary: dict[str, Any],
+    secondary: dict[str, Any],
+) -> dict[str, Any]:
+    """Preserve richer primary provenance while adding missing sidecar metadata."""
+
+    merged = dict(secondary)
+    for key, value in primary.items():
+        if value not in (None, "", [], {}):
+            merged[key] = value
+        elif key not in merged:
+            merged[key] = value
+    for key in ("temporal", "temporal_policy"):
+        primary_value = primary.get(key)
+        secondary_value = secondary.get(key)
+        if isinstance(primary_value, dict) and isinstance(secondary_value, dict):
+            merged[key] = {**secondary_value, **primary_value}
+    return merged
 
 
 def _query_condition_terms(query: str) -> list[str]:

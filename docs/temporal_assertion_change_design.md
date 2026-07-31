@@ -423,7 +423,7 @@ EVOLUTION
 
 ```text
 Snapshot Retriever
-  -> Claim / ClaimAssertion / ConditionGroup / Condition
+  -> ClaimAssertion / exact ConditionGroup / Condition scope
 
 Evolution Retriever
   -> EvolutionEvidence / EVOLVES_TO lineage
@@ -442,21 +442,21 @@ src/kg_rag/evidence_packet.py
 src/kg_rag/rag_prompt.py
 ```
 
-未配置 `--evolution-evidence` 时，现有单版本 Neo4j KG-RAG 行为保持不变。配置一个或多个 EvolutionEvidence JSONL 后，系统启用时间意图、successor fallback、lineage 去重、旧版软/硬抑制和版本感知 evidence packet。
+未配置 `--evolution-evidence` 时，系统执行单路 Assertion-centered Neo4j 检索。配置一个或多个 EvolutionEvidence JSONL 后，系统启用 BM25 演化召回、时间意图、successor fallback、lineage 去重、已审核旧版抑制和版本感知 evidence packet。
 
-这里的 Snapshot Retriever 仍是 **Claim-centered**：Cypher 先返回 Claim 聚合结果，再在 Claim 内裁剪 assertion 和 condition。当前所谓 successor expansion 主要来自 Evolution Retriever 返回的 to-side snapshot 或 pair evidence；Snapshot Cypher 本身不沿 `EVOLVES_TO` 在线遍历。
+Snapshot Retriever 当前是 **Assertion-centered**：Cypher 每行返回一个 assertion，只沿 `LIMITED_BY`、`HAS_SUBGROUP` 和 `HAS_MEMBER` 获取条件。successor evidence 仍主要来自 Evolution Retriever 返回的 to-side snapshot 或 pair evidence；Snapshot Cypher 本身不沿 `EVOLVES_TO` 在线遍历。
 
-当前重排阶段执行：
+当前独立 Temporal Policy 在 RRF 之后执行：
 
 1. 时间意图匹配。
 2. 命中旧节点时的 successor expansion。
 3. 同一 lineage 的 Top-K 去重。
-4. `REMOVED` 和 reversal predecessor 的过时证据抑制；只有 `manual_review_status=approved` 才执行强抑制，未审核结果仅软降权。
-5. `NARROWED/EXPANDED` 的 condition-delta compatibility。该信号进入 evidence packet，不直接降低相关证据的检索分数，避免患者不满足条件时反而丢失用于否定回答的新版证据。
+4. `manual_review_status=approved` 的 `REMOVED` 和 reversal predecessor 排除；未审核结果保留审查信息。
+5. 患者条件输出 `MATCHED / MISMATCHED / UNKNOWN` 并进入 evidence packet，不改变 RRF 分数。
 
 `evolution_confidence` 只可用于低置信边过滤、人工审查或同等候选之间的 tie-break，不直接替代 query relevance、relation match 或 condition match。
 
-论文目标方案调整为：
+已经同步到活跃代码的方案为：
 
 1. Snapshot 以 `ClaimAssertion` 为候选单元，只沿该 assertion 的 `LIMITED_BY` 路径取得 ConditionGroup 和 Condition。
 2. EvolutionEvidence 第一阶段使用 BM25，而不是继续叠加不可解释的手工乘法因子。
@@ -478,7 +478,7 @@ src/kg_rag/rag_prompt.py
 ```text
 Raw text multi-version RAG
 Latest-year filtering
-Current Claim-centered multi-version KG-RAG
+Legacy Claim-centered multi-version KG-RAG
 Assertion-centered Snapshot
 Assertion-centered Snapshot + temporal policy
 Snapshot + Evolution BM25

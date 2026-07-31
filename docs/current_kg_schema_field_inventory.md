@@ -1179,13 +1179,13 @@ ORDER BY C_current DESC;
 
 ## 24. 当前 KG-RAG 检索实现和 evidence packet 字段
 
-当前项目已经实现 Neo4j claim-centered KG-RAG 检索。它不是只返回 Entity-to-Entity 边，而是从语义边回溯到 `Claim`、`ClaimAssertion`、`Condition` 和 `ConditionGroup`，再组装为 evidence packet。
+当前活跃 KG-RAG 已改为 Neo4j Assertion-centered 检索。每个 `ClaimAssertion` 独立成为候选，并从语义边回溯到所属 `Claim`，同时只沿该 assertion 的条件路径组装 evidence packet。
 
-> 本节记录的是**当前代码事实**，不能直接当作论文目标方法。论文目标检索方案统一见 [TKDKG_优化后的KG检索策略.md](TKDKG_优化后的KG检索策略.md)：候选单元改为 Assertion-centered，条件严格沿 `LIMITED_BY` 作用域获取，EvolutionEvidence 使用 BM25，RRF 只融合相关性排名，时间版本策略与患者适用性判断在融合后独立执行。
+> 本节记录的是**当前代码事实**。完整方法统一见 [TKDKG_优化后的KG检索策略.md](TKDKG_优化后的KG检索策略.md)。
 
-### 24.0 当前实现与论文目标边界
+### 24.0 同步前后边界
 
-| 维度 | 当前代码 | 论文目标方案 |
+| 维度 | 同步前代码 | 当前活跃代码 |
 |---|---|---|
 | Snapshot 候选单元 | `Claim`，召回后在 Claim 内裁剪 assertion | `ClaimAssertion` |
 | 条件作用域 | 先按 Claim 聚合，再启发式裁剪 | 只沿命中 assertion 的 `LIMITED_BY` 路径获取 |
@@ -1196,12 +1196,12 @@ ORDER BY C_current DESC;
 
 ### 24.1 当前版本检索策略
 
-当前上线评估使用的是 **Neo4j claim-centered KG-RAG**，不是旧的本地 `KG + BM25` 检索计划。
+当前 `HybridKGRAGRetriever` 使用 **Neo4j Assertion-centered KG-RAG**。`Neo4jClaimRetriever` 仍保留为对照基线，原始 Claim BM25 由独立 baseline 执行。
 
 检索单元：
 
 ```text
-Claim
+ClaimAssertion
 ```
 
 证据增强来源：
@@ -1354,7 +1354,7 @@ scoped_conditions
 scoped_condition_groups
 ```
 
-`assertions`、`conditions`、`condition_groups` 保留 claim 级全量结构，方便审查和调试。
+`assertions` 只包含当前候选 assertion；`conditions`、`condition_groups` 只包含从该 assertion 的 `LIMITED_BY` 路径可达的条件结构。
 
 RAG prompt 和 MCQ option scoring 当前优先使用查询后生成的 scoped 字段：
 
@@ -1364,9 +1364,9 @@ scoped_conditions
 scoped_condition_groups
 ```
 
-这些字段由 `neo4j_retriever.scope_claim_item_for_query()` 动态生成，不是新的 KG schema 节点或 JSONL 文件。它们的作用是从同一个 claim 的多个 assertion 中选出与当前 query 最相关的 clause-level assertion，并只展示与这些 assertion 相关或文本命中的 condition / condition group。
+这些 scoped 字段为兼容既有 prompt 和评测接口而保留。在 Assertion-centered 路径中，它们与当前 assertion 的精确作用域一致，不再依赖 Claim 内启发式裁剪。
 
-Neo4j claim-centered retrieval 先计算：
+Neo4j Assertion-centered retrieval 对每个 assertion 候选计算：
 
 ```text
 neo4j_score
@@ -1388,32 +1388,22 @@ neo4j_score
 随后 `fusion.py` 计算：
 
 ```text
-final_score
-= rrf_score
- * C_current
- * relation_score
- * condition_score
- * version_score
- * temporal_score
+rrf_score = Σ source_weight / (60 + rank_source)
+final_score = rrf_score
 ```
 
-`temporal_condition_score` 会进入 evidence packet，但当前不参与上述 `final_score`。它用于解释患者条件与新版 `condition_delta` 的兼容程度，避免因为患者不满足适用条件而把支持否定结论所需的新版证据提前过滤掉。
+`C_current`、`relation_score`、`condition_score`、`version_score` 和 `temporal_score` 可保留为审计或误差分析字段，但均不再乘入 `final_score`。融合后的版本选择由独立 Temporal Policy 执行。
 
-在 claim 被召回后，`neo4j_retriever.py` 会继续执行 claim 内部 scoping：
+当前活跃路径直接执行：
 
 ```text
-scope_claim_item_for_query(query, claim_item)
-  -> score each ClaimAssertion by:
-       preferred relation hit
-       head/tail entity term overlap
-       relation/modality/polarity term overlap
-       head/tail qualifier term overlap
-  -> matched_assertions
-  -> scoped_condition_groups by applies_to_assertion_ids or description term overlap
-  -> scoped_conditions by anchor/raw_text/qualifier term overlap
+Claim -[:HAS_ASSERTION]-> ClaimAssertion
+ClaimAssertion -[:LIMITED_BY]-> ConditionGroup
+ConditionGroup -[:HAS_SUBGROUP*0..]-> ConditionGroup
+ConditionGroup -[:HAS_MEMBER]-> Condition
 ```
 
-因此当前策略仍以 `Claim` 为返回单元，但给 LLM 和 option scoring 的 KG 证据不再默认是 claim 内全量 assertion。这样可以减少同一 claim 中 `proteinuria` 同时作为 biopsy trigger、risk threshold、treatment target 或 disease definition 时的相互干扰。
+因此当前策略以 `ClaimAssertion` 为返回单元，同一 Claim 中的 biopsy trigger、risk threshold、treatment target 或 disease definition 会形成不同 `candidate_id`，其条件不会跨 assertion 混合。
 
 `preferred_relations_for_query()` 当前会把 query 映射到关系意图：
 

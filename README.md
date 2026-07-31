@@ -172,7 +172,7 @@ python scripts\import_kg_to_neo4j.py --version KDIGO2025 --kg-dir outputs\KG\KDI
 
 把所有版本导入同一个数据库时，只在第一条命令使用 `--clear`。
 
-## 时间感知检索：当前下一步
+## 时间感知检索：当前实现
 
 当前已经生成相邻版本的 `EvolutionEvidence`：
 
@@ -180,6 +180,8 @@ python scripts\import_kg_to_neo4j.py --version KDIGO2025 --kg-dir outputs\KG\KDI
 outputs/KG/TEMPORAL/evolution_evidence_2012_2021.jsonl
 outputs/KG/TEMPORAL/evolution_evidence_2021_2025.jsonl
 ```
+
+当前活跃检索路径采用 Assertion-centered Neo4j Snapshot、EvolutionEvidence BM25、RRF-only relevance fusion、独立 Temporal Policy 和 `MATCHED / MISMATCHED / UNKNOWN` 三值患者适用性。完整实现细节见 [优化后的 KG 检索策略](docs/TKDKG_优化后的KG检索策略.md)。
 
 在当前 `(kdkg)` 环境和项目根目录下，先设置 Python 导入路径并创建结果目录：
 
@@ -243,6 +245,7 @@ python scripts\build_temporal_lineages.py `
 ## 主要文档
 
 - [完整可复现设计](docs/temporal_guideline_KG_reproducible_clean_design.md)
+- [优化后的 KG 检索策略](docs/TKDKG_优化后的KG检索策略.md)
 - [时间演化断言设计](docs/temporal_assertion_change_design.md)
 - [RE 输出约定](outputs/RE/README.md)
 - [KG 输出约定](outputs/KG/README.md)

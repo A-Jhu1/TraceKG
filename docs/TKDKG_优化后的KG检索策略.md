@@ -1,7 +1,7 @@
 # TKDKG 优化后的 KG 检索策略
 
 > 文档性质：论文目标方案与后续实现基准
-> 当前代码状态：现行代码仍为 Neo4j Claim-centered Snapshot 检索；本文提出的 Assertion-centered 检索、Evolution BM25 和结构化适用性判断尚需实现
+> 当前代码状态：Assertion-centered Snapshot、EvolutionEvidence BM25、RRF-only relevance fusion、独立 Temporal Policy 和三值适用性已同步到活跃检索路径
 > 最后更新：2026-07-31
 
 ## 1. 设计目标
@@ -23,9 +23,9 @@ TKDKG 的检索目标不是从多个版本中找到“文本最相似的段落�
   -> Evidence Packet
 ```
 
-## 2. 当前实现与目标方案的区别
+## 2. 同步前实现与当前活跃方案的区别
 
-| 方面 | 当前实现 | 论文目标方案 |
+| 方面 | 同步前实现 | 当前活跃方案 |
 |---|---|---|
 | Snapshot 主检索单元 | Claim | ClaimAssertion |
 | 条件获取 | 先收集 Claim 下全部条件，再做文本 scoping | 从命中的 Assertion 沿 `LIMITED_BY` 精确获取 |
@@ -572,7 +572,7 @@ EVOLUTION:
 2. 统一两阶段 temporal workflow 的 canonical 输出。
 3. 将 Snapshot 候选改为 Assertion-centered。
 4. 条件只沿命中 assertion 的 `LIMITED_BY` 路径获取。
-5. 保留当前 Claim-centered 方案作为对照基线。
+5. 保留同步前 Claim-centered 方案作为对照基线。
 
 ### P1：简化并验证检索
 
@@ -597,7 +597,7 @@ EVOLUTION:
 ```text
 Flat multi-version raw-text BM25
 Latest-year filtering
-Current Claim-centered Neo4j KG-RAG
+Legacy Claim-centered Neo4j KG-RAG
 Assertion-centered Snapshot Retriever
 Assertion-centered Snapshot + temporal policy
 Snapshot + Evolution BM25
@@ -632,24 +632,26 @@ Forbidden Fact Rate
 
 ## 16. 实现边界
 
-本文是论文目标方案，不应将以下能力描述为已经完成：
-
-- Assertion-centered Neo4j 查询；
-- EvolutionEvidence BM25；
-- 多维 temporal change schema；
-- 三值患者适用性判断；
-- 简化后的 RRF-only relevance fusion；
-- 已审核 temporal gold set。
-
-当前已经实现且可复用的基础包括：
+当前已经实现并通过自动测试的检索能力包括：
 
 - ClaimAssertion、ConditionGroup 和 Condition 图结构；
+- Assertion-centered Neo4j 查询及严格 `LIMITED_BY` 条件作用域；
+- EvolutionEvidence BM25；
 - CURRENT/HISTORICAL/EVOLUTION 意图框架；
-- EvolutionEvidence；
 - lineage 构建；
-- RRF；
-- Evidence Packet；
-- 当前 Claim-centered Neo4j 检索和 raw-claim BM25 基线。
+- RRF-only relevance fusion；
+- 独立 Temporal Policy；
+- `MATCHED / MISMATCHED / UNKNOWN` 三值适用性；
+- Assertion-centered Evidence Packet；
+- Claim-centered Neo4j 与 raw-claim BM25 对照基线。
+
+尚未完成或尚未形成权威结论的部分包括：
+
+- 多维 temporal change schema 的全量重标注；
+- 已审核 temporal gold set；
+- 面向复杂自由文本患者画像的医学级条件解析；
+- 医学向量召回和学习式重排；
+- 新检索策略的大规模多版本对比实验。
 
 ## 17. 最终方法概括
 

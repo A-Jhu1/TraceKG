@@ -13,12 +13,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .applicability import evaluate_applicability
 from .evidence_packet import build_packets
 from .evolution_retriever import EvolutionEvidenceRetriever
 from .fusion import rrf_fusion
-from .neo4j_retriever import Neo4jClaimRetriever, Neo4jConnectionError, Neo4jHTTPClient
+from .neo4j_retriever import Neo4jAssertionRetriever, Neo4jConnectionError, Neo4jHTTPClient
 from .temporal_intent import classify_temporal_intent
-from .temporal_reranker import TemporalReranker
+from .temporal_reranker import TemporalReranker, apply_temporal_policy
 
 
 class HybridKGRAGRetriever:
@@ -51,7 +52,7 @@ class HybridKGRAGRetriever:
             neo4j_client = Neo4jHTTPClient.from_env()
         self.backend = "neo4j"
         self.source_year = source_year
-        self.neo4j_retriever = Neo4jClaimRetriever(neo4j_client, source_year=source_year)
+        self.neo4j_retriever = Neo4jAssertionRetriever(neo4j_client, source_year=source_year)
         has_temporal = bool(evolution_evidence_paths or evolution_records)
         self.evolution_retriever = (
             EvolutionEvidenceRetriever(evolution_evidence_paths, records=evolution_records) if has_temporal else None
@@ -71,18 +72,40 @@ class HybridKGRAGRetriever:
             if temporal_intent.intent == "EVOLUTION":
                 result_lists["evolution"] = evolution_results
             else:
-                existing_claim_ids = {str(row.get("claim_id") or "") for row in neo4j_results}
+                existing_candidate_ids = {
+                    str(row.get("candidate_id") or row.get("claim_id") or "")
+                    for row in neo4j_results
+                }
                 fallback_results = [
-                    row for row in evolution_results if str(row.get("claim_id") or "") not in existing_claim_ids
+                    row
+                    for row in evolution_results
+                    if str(row.get("candidate_id") or row.get("claim_id") or "")
+                    not in existing_candidate_ids
                 ]
                 if fallback_results:
                     result_lists["evolution"] = fallback_results
+        fusion_limit = max(
+            final_topk,
+            sum(len(results) for results in result_lists.values()),
+        )
         fused_results = rrf_fusion(
             query,
             result_lists,
-            topk=final_topk,
+            topk=fusion_limit,
             temporal_intent=temporal_intent.intent,
         )
+        fused_results = apply_temporal_policy(
+            fused_results,
+            intent=temporal_intent.intent,
+            requested_years=set(temporal_intent.requested_years),
+        )[:final_topk]
+        for row in fused_results:
+            item = dict(row.get("item") or {})
+            applicability = evaluate_applicability(query, item)
+            item["applicability_status"] = applicability["status"]
+            item["applicability_reasons"] = applicability["reasons"]
+            item["matched_conditions"] = applicability["matched_conditions"]
+            row["item"] = item
         return {
             "query": query,
             "backend": "neo4j",

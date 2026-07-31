@@ -8,6 +8,8 @@ from typing import Any
 def build_evidence_packet(fused_item: dict[str, Any]) -> dict[str, Any]:
     item = fused_item.get("item") or {}
     return {
+        "candidate_id": item.get("candidate_id") or fused_item.get("candidate_id"),
+        "assertion_id": item.get("assertion_id"),
         "claim_id": item.get("claim_id") or fused_item.get("claim_id"),
         "source_guideline": item.get("source_guideline"),
         "source_year": item.get("source_year"),
@@ -26,6 +28,10 @@ def build_evidence_packet(fused_item: dict[str, Any]) -> dict[str, Any]:
         "lineage_id": item.get("lineage_id"),
         "temporal": item.get("temporal"),
         "evolution_evidence": item.get("evolution_evidence"),
+        "applicability_status": item.get("applicability_status"),
+        "applicability_reasons": item.get("applicability_reasons", []),
+        "matched_conditions": item.get("matched_conditions", []),
+        "temporal_policy": item.get("temporal_policy"),
         "C_current": fused_item.get("C_current", item.get("C_current")),
         "rrf_score": fused_item.get("rrf_score"),
         "condition_score": fused_item.get("condition_score"),

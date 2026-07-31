@@ -297,7 +297,7 @@ EvolutionEvidence 覆盖 MATCHED、ADDED 和 REMOVED，使新增与删除也可�
 
 ## 5. KG 检索策略：当前实现与优化目标
 
-本节同时说明“已经运行的代码”和“论文拟采用的优化方案”。完整的目标方法、公式、Evidence Packet 和消融设计见 [TKDKG_优化后的KG检索策略.md](TKDKG_优化后的KG检索策略.md)。
+本节说明已经同步到活跃代码的优化方案。完整方法、公式、Evidence Packet 和消融设计见 [TKDKG_优化后的KG检索策略.md](TKDKG_优化后的KG检索策略.md)。
 
 ### 5.1 当前实现：活跃路径与时间意图
 
@@ -306,8 +306,8 @@ EvolutionEvidence 覆盖 MATCHED、ADDED 和 REMOVED，使新增与删除也可�
 配置 temporal evidence 后采用：
 
 ```text
-Snapshot Retriever: Neo4j 中的 Claim / ClaimAssertion / Entity / ConditionGroup / Condition
-Evolution Retriever: 本地 EvolutionEvidence JSONL
+Snapshot Retriever: Neo4j 中以 ClaimAssertion 为候选的结构化证据
+Evolution Retriever: 本地 EvolutionEvidence JSONL 的 BM25 索引
 ```
 
 时间意图通过规则识别：
@@ -320,7 +320,7 @@ Evolution Retriever: 本地 EvolutionEvidence JSONL
 
 ### 5.2 当前实现：Neo4j Snapshot 召回
 
-Snapshot 以 Claim 为中心聚合 ClaimAssertion、head/tail Entity、语义边、Condition、anchor Entity 和 ConditionGroup。查询做 token 化、停用词过滤，最多保留 40 词；再根据 treatment、diagnosis、monitoring、risk、target 推断偏好关系。
+Snapshot 直接以 `ClaimAssertion` 为候选。Cypher 从 `Claim -[:HAS_ASSERTION]-> ClaimAssertion` 出发，获取 head/tail Entity 和语义边，并只沿该 assertion 的 `LIMITED_BY -> ConditionGroup -> HAS_SUBGROUP/HAS_MEMBER -> Condition` 路径取回条件。查询做 token 化、停用词过滤，最多保留 40 词；再根据 treatment、diagnosis、monitoring、risk、target 推断偏好关系。
 
 ```text
 neo4j_score = text_hits
@@ -330,19 +330,11 @@ neo4j_score = text_hits
               + 2.0 * qualifier_hits
 ```
 
-Cypher 按 `neo4j_score`、`C_current` 和 `claim_id` 排序；`source_year` 可在数据库阶段限定版本。
-
-召回后还会执行 Claim 内作用域裁剪：
-
-- assertion 得分至少 1.0 才进入 `matched_assertions`，最多 5 条；
-- condition 得分至少 1.5 才进入 `scoped_conditions`，最多 8 条；
-- ConditionGroup 按文本命中和是否覆盖 matched assertion 进入 scoped groups。
-
-完整结构仍保留用于审查；提示词优先使用 scoped 字段，减少同一长 Claim 内无关子句串扰。
+Cypher 按 `neo4j_score` 和 `assertion_id` 排序；`source_year` 可在数据库阶段限定版本。每个结果的 `candidate_id` 等于 `assertion_id`，同一 Claim 内的多个 assertion 不会再被折叠为一个候选；`conditions` 与 `condition_groups` 已是该 assertion 的精确作用域。
 
 ### 5.3 当前实现：EvolutionEvidence 召回
 
-Evolution Retriever 对 `retrieval_text`、`shared_clinical_core`、新旧 assertion text、`change_summary` 和 `change_type` 做 token overlap；记录年份命中指定年份时加 1.0。
+Evolution Retriever 将 `retrieval_text`、`shared_clinical_core`、新旧 assertion text、`change_summary` 和 `change_type` 线性化后建立 BM25 索引，参数为 `k1=1.5`、`b=0.75`。BM25 只表达查询相关性，不叠加年份奖励。
 
 - CURRENT 返回非 REMOVED 记录的新版 to-side snapshot；
 - HISTORICAL 返回指定年份的 from/to snapshot；
@@ -357,42 +349,37 @@ Evolution Retriever 对 `retrieval_text`、`shared_clinical_core`、新旧 asser
 rrf_score = sum(source_weight / (60 + rank_source))
 
 final_score = rrf_score
-              * C_current
-              * relation_score
-              * condition_score
-              * version_score
-              * temporal_score
 ```
 
-| 信号 | 当前规则 |
+| 诊断信号 | 当前用途 |
 |---|---|
-| `C_current` | Claim 当前置信度 |
-| `relation_score` | 关系意图命中为 1.0，未命中通常为 0.55 |
-| `condition_score` | 无条件 1.0；全命中 1.0；部分命中 0.75；未命中 0.45，并叠加成人/儿童冲突惩罚 |
-| `version_score` | 明确年份命中 1.0、未命中 0.6；未指定时 2025 为 1.0、旧版 0.75 |
-| `temporal_score` | 根据意图和 lineage 位置确定 |
+| `C_current` | 保留用于审计，不参与相关性主排序 |
+| `relation_score` | 保留用于误差分析，不乘入 RRF |
+| `condition_score` | 兼容旧评测输出，不乘入 RRF |
+| `version_score` | 兼容旧评测输出；实际版本选择由 Temporal Policy 执行 |
+| `temporal_score` | 兼容旧诊断信息，不乘入 RRF |
 
-condition_score 只检查有限英文词表，如 adult、children、proteinuria、eGFR、biopsy、pregnancy、steroid、SGLT2，并不是通用患者画像匹配器。
+融合以 `candidate_id` 为主键，因此同一 assertion 的 Snapshot/Evolution 结果可以合并，而同一 Claim 内不同 assertion 不会互相覆盖。
 
 ### 5.5 当前实现：时间重排
 
-**CURRENT：** 新版 successor 为 1.0；旧版 predecessor 一般软降到 0.35；只有 `manual_review_status=approved` 时，clinical reversal predecessor 才强降到 0.05，REMOVED predecessor 强降到 0.1；同一 lineage 只保留年份最新候选。
+**CURRENT：** RRF 后按 lineage 选择年份最新的 assertion；经审核的 clinical reversal 或 REMOVED predecessor 直接排除。该策略不修改 RRF 分数。
 
-**HISTORICAL：** 年份命中为 1.0，不匹配为 0.2；不用最新版本替换指定历史版本。
+**HISTORICAL：** 严格过滤到问题请求年份，不用最新版本替换指定历史版本。
 
-**EVOLUTION：** 新旧 snapshot 与 pair evidence 都可保留，分数为 1.0，不做 lineage 去重。
+**EVOLUTION：** 新旧 snapshot 与 pair evidence 都可保留，不做 lineage 去重。
 
 当前 successor expansion 主要由 Evolution Retriever 返回 to-side snapshot 或 pair evidence 实现；Snapshot Cypher 本身不会沿 EVOLVES_TO 在线 traversal。
 
-### 5.6 当前实现：条件演化兼容信号
+### 5.6 当前实现：三值患者适用性
 
-`temporal_condition_compatibility` 检查新版 `condition_delta.added/modified` 与问题 token：明确命中为 1.0，成人/儿童冲突为 0.25，未命中为 0.7，无 delta 为 1.0。
+`evaluate_applicability()` 使用 query 与 assertion-scoped condition 输出 `MATCHED / MISMATCHED / UNKNOWN`，并给出原因和命中的条件。当前能够识别显式条件词命中以及成人/儿童冲突；条件未在问题中给出时返回 `UNKNOWN`，不会假设满足。
 
-该值写入 `temporal_condition_score` 和 Evidence Packet，但当前 `final_score` **没有乘以它**。患者不满足新版条件时，新版证据仍可能是生成“该患者不符合推荐条件”这一否定答案所必需的证据。因此它当前是解释/诊断信号，不是硬过滤或实际重排因子。
+适用性不改变 `final_score`，也不删除用于生成否定回答的新版证据。RAG prompt 明确禁止把 `UNKNOWN` 当作 `MATCHED`。
 
 ### 5.7 当前实现：Evidence Packet
 
-最终证据包保留 Claim ID、指南、年份、statement ID、章节与原文，完整及 scoped assertions/conditions/groups，Entity 名称，lineage、temporal context、EvolutionEvidence，以及 C_current、RRF、condition、version、temporal、final score 和来源排名。
+最终证据包以 `candidate_id/assertion_id` 为核心，保留 Claim ID、指南、年份、statement ID、章节与原文、assertion-scoped conditions/groups、Entity 名称、lineage、Temporal Policy、EvolutionEvidence、三值 applicability、RRF 和来源排名。
 
 RAG prompt 要求模型只使用给定证据：
 
@@ -400,9 +387,9 @@ RAG prompt 要求模型只使用给定证据：
 - HISTORICAL：只使用请求年份；
 - EVOLUTION：同时说明临床核心、变化类型和条件差异。
 
-### 5.8 论文目标方案
+### 5.8 已同步的优化方案
 
-当前方案能够形成端到端原型，但 Claim 级聚合后再裁剪 assertion，容易扩大条件作用域；RRF 后连续相乘多个分数，也会把相关性、版本有效性和患者适用性混合在一起。论文目标方案因此做以下调整：
+本轮代码同步已经完成：
 
 1. **Assertion-centered Snapshot**：直接以 `ClaimAssertion` 为候选，只沿命中 assertion 的 `LIMITED_BY`、`HAS_MEMBER` 和 `HAS_SUBGROUP` 路径取回条件。
 2. **EvolutionEvidence BM25**：用 BM25 替换 token overlap；只有误差分析证明词汇错配明显时，再增加医学向量召回。
@@ -411,7 +398,7 @@ RAG prompt 要求模型只使用给定证据：
 5. **三值患者适用性**：将患者条件判断表示为 `MATCHED / MISMATCHED / UNKNOWN`，用于证据标注和回答约束，而不是把“不适用”证据直接丢弃。
 6. **Assertion-centered Evidence Packet**：每条证据明确绑定 assertion、条件作用域、版本、lineage、变化信息和原文出处。
 
-目标方案减少了乘法打分链，模块边界变为：
+当前模块边界为：
 
 ```text
 相关性召回与融合
@@ -441,14 +428,17 @@ RAG prompt 要求模型只使用给定证据：
 - 两组 temporal decisions、108 条 EVOLVES_TO 和 253 条 EvolutionEvidence；
 - CURRENT/HISTORICAL/EVOLUTION 路由；
 - Snapshot 与 Evolution 双路召回；
-- RRF、关系/条件/版本/时间信号重排；
-- lineage 去重、旧版软降权和审核后强抑制；
+- Assertion-centered Snapshot 与精确条件作用域；
+- EvolutionEvidence BM25；
+- RRF-only relevance fusion；
+- 独立 Temporal Policy、lineage 去重和审核后强抑制；
+- 三值患者适用性；
 - 可追溯 Evidence Packet 与 RAG prompt；
 - 单版本问答和小规模时间案例实验。
 
 ### 已实现但尚未进入当前权威决策
 
-- `temporal_condition_score` 已输出，但未进入 `final_score`；
+- 旧 `temporal_condition_score` 与关系/条件/版本分数仍可作为诊断输出，但均不进入 `final_score`；
 - temporal confidence 可传播到 Claim 的 `H/C_final/C_current/valid_status`，但当前权威 KG 尚未应用；
 - Neo4j 可存储 EVOLVES_TO，但 Snapshot Cypher 不沿该边在线 traversal；
 - 两阶段完整 temporal workflow 由专用 prompt 和产物约定驱动，尚不是一个端到端 Python 脚本。
@@ -457,9 +447,9 @@ RAG prompt 要求模型只使用给定证据：
 
 - 253 条 temporal evidence 全部 unreviewed，需要医学专家审核；
 - 时间意图与条件匹配主要依赖英文规则；
-- Evolution Retriever 是 token overlap，不是 BM25、医学向量或学习式重排；
-- 条件兼容不能完整解析自由文本患者画像；
-- Assertion-centered Snapshot、RRF-only relevance fusion 和三值 applicability 尚未实现，当前 Claim-centered 检索应保留为实验基线；
+- 当前三值 applicability 仍是规则式解析，不能完整理解复杂自由文本患者画像；
+- 尚未实现医学向量或学习式重排；
+- Claim-centered 检索应保留为对照基线，但不再是活跃 HybridKGRAGRetriever 路径；
 - 需要更大规模的多版本金标准；
 - 应按 lineage 划分数据，避免同一演化链泄漏；
 - 需要评估 Outdated Evidence Rate、Lineage Redundancy、Citation Version Accuracy 和 Patient Applicability，而不只看答案准确率。

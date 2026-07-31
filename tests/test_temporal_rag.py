@@ -7,6 +7,7 @@ from src.kg_rag.rag_prompt import build_rag_prompt, format_evidence_for_llm
 from src.kg_rag.temporal_intent import classify_temporal_intent
 from src.kg_rag.temporal_reranker import (
     TemporalReranker,
+    apply_temporal_policy,
     deduplicate_lineages,
     temporal_condition_compatibility,
 )
@@ -85,6 +86,24 @@ class TemporalIntentTests(unittest.TestCase):
         self.assertEqual(evolution.intent, "EVOLUTION")
         self.assertEqual(evolution.requested_years, [2021, 2025])
 
+    def test_prompt_does_not_treat_unknown_applicability_as_matched(self):
+        prompt = build_rag_prompt(
+            "What treatment applies?",
+            [
+                {
+                    "candidate_id": "A1",
+                    "claim_id": "C1",
+                    "applicability_status": "UNKNOWN",
+                    "applicability_reasons": ["required condition not stated"],
+                    "assertions": [],
+                    "conditions": [],
+                }
+            ],
+        )
+
+        self.assertIn("applicability_status: UNKNOWN", prompt)
+        self.assertIn("Do not treat UNKNOWN applicability as MATCHED", prompt)
+
 
 class TemporalLineageTests(unittest.TestCase):
     def test_builds_stable_global_lineage_across_adjacent_versions(self):
@@ -124,8 +143,116 @@ class EvolutionEvidenceRetrieverTests(unittest.TestCase):
         self.assertTrue(evolution[0]["claim_id"].startswith("EVOLUTION:"))
         self.assertIn("evolution_evidence", evolution[0]["item"])
 
+    def test_uses_bm25_and_assertion_candidate_identity(self):
+        focused = _evolution_record(
+            pair_id="FOCUSED",
+            from_assertion="A_OLD_FOCUSED",
+            to_assertion="A_NEW_FOCUSED",
+            from_claim="C_OLD_FOCUSED",
+            to_claim="C_NEW_FOCUSED",
+        )
+        focused["retrieval_text"] = "rare biomarker predicts IgAN progression"
+        generic = _evolution_record(
+            pair_id="GENERIC",
+            from_assertion="A_OLD_GENERIC",
+            to_assertion="A_NEW_GENERIC",
+            from_claim="C_OLD_GENERIC",
+            to_claim="C_NEW_GENERIC",
+        )
+        generic["retrieval_text"] = "general IgAN treatment recommendation"
+        retriever = EvolutionEvidenceRetriever(records=[generic, focused])
+
+        results = retriever.search("rare biomarker progression", topk=2)
+
+        self.assertEqual(results[0]["candidate_id"], "A_NEW_FOCUSED")
+        self.assertEqual(results[0]["retrieval_method"], "bm25")
+        self.assertIsInstance(results[0]["score"], float)
+
 
 class TemporalRerankerTests(unittest.TestCase):
+    def test_current_policy_selects_latest_without_changing_rrf_score(self):
+        rows = [
+            {
+                "candidate_id": "A2021",
+                "claim_id": "C2021",
+                "rrf_score": 0.2,
+                "final_score": 0.2,
+                "item": {"source_year": 2021, "lineage_id": "L1"},
+            },
+            {
+                "candidate_id": "A2025",
+                "claim_id": "C2025",
+                "rrf_score": 0.1,
+                "final_score": 0.1,
+                "item": {"source_year": 2025, "lineage_id": "L1"},
+            },
+        ]
+
+        selected = apply_temporal_policy(rows, intent="CURRENT")
+
+        self.assertEqual([row["candidate_id"] for row in selected], ["A2025"])
+        self.assertEqual(selected[0]["rrf_score"], 0.1)
+        self.assertEqual(selected[0]["final_score"], 0.1)
+
+    def test_historical_policy_strictly_filters_requested_year(self):
+        rows = [
+            {
+                "candidate_id": "A2021",
+                "final_score": 0.1,
+                "item": {"source_year": 2021, "lineage_id": "L1"},
+            },
+            {
+                "candidate_id": "A2025",
+                "final_score": 0.2,
+                "item": {"source_year": 2025, "lineage_id": "L1"},
+            },
+        ]
+
+        selected = apply_temporal_policy(
+            rows,
+            intent="HISTORICAL",
+            requested_years={2021},
+        )
+
+        self.assertEqual([row["candidate_id"] for row in selected], ["A2021"])
+
+    def test_evolution_policy_retains_snapshots_and_pair_evidence(self):
+        rows = [
+            {"candidate_id": "A2021", "final_score": 0.3, "item": {"source_year": 2021, "lineage_id": "L1"}},
+            {"candidate_id": "A2025", "final_score": 0.2, "item": {"source_year": 2025, "lineage_id": "L1"}},
+            {
+                "candidate_id": "EVOLUTION:P1",
+                "final_score": 0.1,
+                "item": {"claim_type": "evolution_evidence", "lineage_id": "L1"},
+            },
+        ]
+
+        selected = apply_temporal_policy(rows, intent="EVOLUTION")
+
+        self.assertEqual(
+            [row["candidate_id"] for row in selected],
+            ["A2021", "A2025", "EVOLUTION:P1"],
+        )
+
+    def test_current_policy_removes_approved_reversal_predecessor(self):
+        rows = [
+            {
+                "candidate_id": "A2021",
+                "final_score": 0.3,
+                "item": {
+                    "source_year": 2021,
+                    "lineage_id": "L1",
+                    "temporal": {
+                        "is_clinical_reversal": True,
+                        "manual_review_status": "approved",
+                        "successor_claim_ids": ["C2025"],
+                    },
+                },
+            }
+        ]
+
+        self.assertEqual(apply_temporal_policy(rows, intent="CURRENT"), [])
+
     def test_current_lineage_deduplication_prefers_latest_year_over_raw_score(self):
         rows = [
             {
