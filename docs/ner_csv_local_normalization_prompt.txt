@@ -959,15 +959,11 @@ context_inferred 行示例：
 十六、输出文件
 ====================
 
-请生成两个可下载文件：
+请生成两个可下载文件，并严格使用以下项目输出路径：
 
-1. claims.jsonl
-2. mention_entity_map.jsonl
+FILE: outputs/NER/{GUIDELINE_VERSION}/claims.jsonl
 
-这两个文件需要能够直接放入项目目录：
-
-- outputs/NER/{GUIDELINE_VERSION}/claims.jsonl
-- outputs/NER/{GUIDELINE_VERSION}/mention_entity_map.jsonl
+FILE: outputs/NER/{GUIDELINE_VERSION}/mention_entity_map.jsonl
 
 不要输出到旧路径：
 

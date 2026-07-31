@@ -170,6 +170,44 @@ def temporal_condition_compatibility(query: str, record: dict[str, Any]) -> floa
     return 0.7
 
 
+def apply_temporal_policy(
+    rows: list[dict[str, Any]],
+    *,
+    intent: str,
+    requested_years: set[int] | None = None,
+) -> list[dict[str, Any]]:
+    """Apply version-validity rules without changing relevance scores."""
+
+    normalized_intent = str(intent or "CURRENT").upper()
+    years = set(requested_years or set())
+    policy_rows: list[dict[str, Any]] = []
+    for original in rows:
+        row = dict(original)
+        item = dict(row.get("item") or {})
+        source_year = _as_int(item.get("source_year"))
+        if normalized_intent == "HISTORICAL" and years and source_year not in years:
+            continue
+        if normalized_intent == "CURRENT" and _is_approved_obsolete_predecessor(item):
+            continue
+        item["temporal_policy"] = {
+            "intent": normalized_intent,
+            "decision": "KEEP",
+            "requested_years": sorted(years),
+        }
+        row["item"] = item
+        policy_rows.append(row)
+
+    if normalized_intent == "CURRENT":
+        return deduplicate_lineages(policy_rows, intent="CURRENT")
+    policy_rows.sort(
+        key=lambda row: (
+            -_as_float(row.get("final_score")),
+            str(row.get("candidate_id") or row.get("claim_id") or ""),
+        )
+    )
+    return policy_rows
+
+
 def deduplicate_lineages(rows: list[dict[str, Any]], *, intent: str) -> list[dict[str, Any]]:
     """Collapse snapshot evidence from the same lineage, retaining the best-ranked row."""
 
@@ -207,6 +245,27 @@ def deduplicate_lineages(rows: list[dict[str, Any]], *, intent: str) -> list[dic
             seen.add(lineage_id)
         result.append(row)
     return result
+
+
+def _is_approved_obsolete_predecessor(item: dict[str, Any]) -> bool:
+    temporal = item.get("temporal")
+    if not isinstance(temporal, dict):
+        return False
+    if str(temporal.get("manual_review_status") or "").lower() != "approved":
+        return False
+    source_year = _as_int(item.get("source_year"))
+    from_year = _as_int(temporal.get("from_year"))
+    to_year = _as_int(temporal.get("to_year"))
+    is_predecessor = bool(temporal.get("successor_claim_ids")) or (
+        source_year is not None
+        and from_year is not None
+        and source_year == from_year
+        and source_year != to_year
+    )
+    is_obsolete = bool(temporal.get("is_clinical_reversal")) or str(
+        temporal.get("alignment_status") or temporal.get("change_type") or ""
+    ).upper() == "REMOVED"
+    return is_predecessor and is_obsolete
 
 
 def _select_record(

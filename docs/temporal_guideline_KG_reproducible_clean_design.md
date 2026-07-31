@@ -496,7 +496,7 @@ scripts/evaluate_mcq_neo4j_rag.py
 scripts/evaluate_mcq_raw_claim_bm25_rag.py
 ```
 
-当前 RAG 层检索的是 claim-centered evidence packet。项目目前没有单独物化 `Evidence` 节点类型。
+当前 RAG 层检索的是 assertion-centered evidence packet。项目没有单独物化 `Evidence` 节点类型，候选身份由 `candidate_id/assertion_id` 表达。
 
 时间演化增强采用两阶段外部 LLM prompt：
 
@@ -519,25 +519,26 @@ outputs/KG/TEMPORAL/assertion_evolution_decisions_2012_2021.jsonl
 outputs/KG/TEMPORAL/assertion_evolution_edges_2012_2021.jsonl
 outputs/KG/TEMPORAL/assertion_evolution_decisions_2021_2025.jsonl
 outputs/KG/TEMPORAL/assertion_evolution_edges_2021_2025.jsonl
-outputs/RAG/index/evolution_evidence_2012_2021.jsonl
-outputs/RAG/index/evolution_evidence_2021_2025.jsonl
+outputs/KG/TEMPORAL/evolution_evidence_2012_2021.jsonl
+outputs/KG/TEMPORAL/evolution_evidence_2021_2025.jsonl
 ```
 
 `EvolutionEvidence` 是面向检索的 JSONL 语料，不是当前业务 KG 的新节点类型。它包含新旧断言、共同临床核心、变化类型、`condition_delta` 和线性化 `retrieval_text`。这样可以在不改变现有 Neo4j schema 的前提下，为 BM25 或向量检索提供时间变化证据。
 
-当前代码支持的可选 RAG 流程为：
+当前代码支持的 RAG 流程为：
 
 ```text
 Question
   -> temporal intent classification: CURRENT / HISTORICAL / EVOLUTION
-  -> Snapshot Retriever + Evolution Retriever
-  -> successor expansion
-  -> lineage deduplication
-  -> obsolete/conflicting evidence suppression
-  -> condition-delta compatibility
-  -> version-aware evidence packet
+  -> Assertion-centered Snapshot + EvolutionEvidence BM25
+  -> RRF-only relevance fusion
+  -> independent Temporal Policy
+  -> MATCHED / MISMATCHED / UNKNOWN applicability
+  -> assertion-centered evidence packet
   -> answer generation
 ```
+
+Snapshot Cypher 不沿 `EVOLVES_TO` 在线遍历；successor evidence 由 Evolution Retriever 提供。完整实现边界见 [TKDKG_优化后的KG检索策略.md](TKDKG_优化后的KG检索策略.md)。
 
 实现文件：
 
@@ -545,8 +546,10 @@ Question
 src/kg/temporal_lineage.py
 scripts/build_temporal_lineages.py
 src/kg_rag/temporal_intent.py
+src/kg_rag/bm25.py
 src/kg_rag/evolution_retriever.py
 src/kg_rag/temporal_reranker.py
+src/kg_rag/applicability.py
 src/kg_rag/hybrid_retriever.py
 src/kg_rag/evidence_packet.py
 src/kg_rag/rag_prompt.py
@@ -568,11 +571,11 @@ python scripts\build_temporal_lineages.py `
 $env:PYTHONPATH='.'
 python -m src.kg_rag.hybrid_retriever `
   --query "How did KDIGO recommendations change from 2021 to 2025?" `
-  --evolution-evidence outputs\RAG\index\evolution_evidence_2012_2021.jsonl `
-  --evolution-evidence outputs\RAG\index\evolution_evidence_2021_2025.jsonl
+  --evolution-evidence outputs\KG\TEMPORAL\evolution_evidence_2012_2021.jsonl `
+  --evolution-evidence outputs\KG\TEMPORAL\evolution_evidence_2021_2025.jsonl
 ```
 
-如果不传 `--evolution-evidence`，系统保持原来的 Neo4j claim-centered 检索行为。
+如果不传 `--evolution-evidence`，系统保持 Assertion-centered Snapshot 单路检索，不启用 lineage successor 补充。
 
 对于当前指南问题：
 
@@ -580,12 +583,12 @@ python -m src.kg_rag.hybrid_retriever `
 - `NARROWED` 必须执行新版新增条件。
 - `WEAKENED` 必须采用新版较弱的临床措辞。
 - `is_clinical_reversal=true` 时，旧版只能作为历史背景。
-- `REMOVED` 不能未经审核继续作为当前推荐。当前代码只对 `manual_review_status=approved` 的反转或删除执行强抑制，未审核结果仅软降权并保留审查信息。
+- `REMOVED` 不能未经审核继续作为当前推荐。当前代码对 `manual_review_status=approved` 的反转或删除 predecessor 执行排除，未审核结果保留审查信息。
 - 同一 evolution lineage 在 Top-K 中默认只保留最新节点。
 
 对于指定年份问题，应严格使用指定版本；对于变化问题，应同时返回新旧 assertion 和 EvolutionEvidence。
 
-`evolution_confidence` 表示演化判断可靠性，不表示 query relevance。它不能直接替代当前的 relation、condition、version 和 retrieval score，只用于低置信边过滤、人工审查或 tie-break。`temporal_condition_score` 同样作为患者适用性解释信号保留在 evidence packet 中，不直接乘入检索相关性，避免丢失用于否定回答的新版条件证据。
+`evolution_confidence` 表示演化判断可靠性，不表示 query relevance。RRF 之后不再乘 `C_current`、relation、condition、version 或 temporal 分数。患者适用性以三值状态保留在 evidence packet 中，不直接乘入检索相关性，避免丢失用于否定回答的新版条件证据。
 
 ## 14. 多版本 RAG 评测
 
@@ -605,10 +608,12 @@ obsolete/reversal distractor questions
 
 ```text
 Raw multi-version BM25 RAG
-Current multi-version Neo4j KG-RAG
 Latest-year filtering
-Lineage-aware RAG
-Lineage-aware RAG + condition delta
+Legacy Claim-centered multi-version Neo4j KG-RAG
+Assertion-centered Snapshot
+Assertion-centered Snapshot + temporal policy
+Snapshot + Evolution BM25
+Snapshot + Evolution BM25 + applicability
 ```
 
 核心指标：

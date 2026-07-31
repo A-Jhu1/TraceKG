@@ -281,8 +281,8 @@ outputs/KG/TEMPORAL/assertion_evolution_edges_2021_2025.jsonl
 ```text
 outputs/KG/TEMPORAL/assertion_alignment_decisions_2012_2021.jsonl
 outputs/KG/TEMPORAL/assertion_alignment_decisions_2021_2025.jsonl
-outputs/RAG/index/evolution_evidence_2012_2021.jsonl
-outputs/RAG/index/evolution_evidence_2021_2025.jsonl
+outputs/KG/TEMPORAL/evolution_evidence_2012_2021.jsonl
+outputs/KG/TEMPORAL/evolution_evidence_2021_2025.jsonl
 ```
 
 这些新增文件在实际运行 prompt 前不应被描述为已经存在。
@@ -355,8 +355,8 @@ outputs/KG/TEMPORAL/
 `EVOLVES_TO` edge 适合图结构和 Neo4j 路径查询，但不适合直接作为 BM25 或向量检索文档。因此，每个相邻版本 pair 还应生成：
 
 ```text
-outputs/RAG/index/evolution_evidence_2012_2021.jsonl
-outputs/RAG/index/evolution_evidence_2021_2025.jsonl
+outputs/KG/TEMPORAL/evolution_evidence_2012_2021.jsonl
+outputs/KG/TEMPORAL/evolution_evidence_2021_2025.jsonl
 ```
 
 每一行是一个可检索的演化证据单元，至少包含：
@@ -417,11 +417,13 @@ EVOLUTION
 
 ## 17. 检索与重排设计
 
-代码已提供可选双路检索：
+本节先区分当前代码与论文目标，完整目标方案统一见 [TKDKG_优化后的KG检索策略.md](TKDKG_优化后的KG检索策略.md)。
+
+当前代码已提供可选双路检索：
 
 ```text
 Snapshot Retriever
-  -> Claim / ClaimAssertion / ConditionGroup / Condition
+  -> ClaimAssertion / exact ConditionGroup / Condition scope
 
 Evolution Retriever
   -> EvolutionEvidence / EVOLVES_TO lineage
@@ -440,17 +442,27 @@ src/kg_rag/evidence_packet.py
 src/kg_rag/rag_prompt.py
 ```
 
-未配置 `--evolution-evidence` 时，现有单版本 Neo4j KG-RAG 行为保持不变。配置一个或多个 EvolutionEvidence JSONL 后，系统启用时间意图、successor fallback、lineage 去重、旧版软/硬抑制和版本感知 evidence packet。
+未配置 `--evolution-evidence` 时，系统执行单路 Assertion-centered Neo4j 检索。配置一个或多个 EvolutionEvidence JSONL 后，系统启用 BM25 演化召回、时间意图、successor fallback、lineage 去重、已审核旧版抑制和版本感知 evidence packet。
 
-重排阶段执行：
+Snapshot Retriever 当前是 **Assertion-centered**：Cypher 每行返回一个 assertion，只沿 `LIMITED_BY`、`HAS_SUBGROUP` 和 `HAS_MEMBER` 获取条件。successor evidence 仍主要来自 Evolution Retriever 返回的 to-side snapshot 或 pair evidence；Snapshot Cypher 本身不沿 `EVOLVES_TO` 在线遍历。
+
+当前独立 Temporal Policy 在 RRF 之后执行：
 
 1. 时间意图匹配。
 2. 命中旧节点时的 successor expansion。
 3. 同一 lineage 的 Top-K 去重。
-4. `REMOVED` 和 reversal predecessor 的过时证据抑制；只有 `manual_review_status=approved` 才执行强抑制，未审核结果仅软降权。
-5. `NARROWED/EXPANDED` 的 condition-delta compatibility。该信号进入 evidence packet，不直接降低相关证据的检索分数，避免患者不满足条件时反而丢失用于否定回答的新版证据。
+4. `manual_review_status=approved` 的 `REMOVED` 和 reversal predecessor 排除；未审核结果保留审查信息。
+5. 患者条件输出 `MATCHED / MISMATCHED / UNKNOWN` 并进入 evidence packet，不改变 RRF 分数。
 
 `evolution_confidence` 只可用于低置信边过滤、人工审查或同等候选之间的 tie-break，不直接替代 query relevance、relation match 或 condition match。
+
+已经同步到活跃代码的方案为：
+
+1. Snapshot 以 `ClaimAssertion` 为候选单元，只沿该 assertion 的 `LIMITED_BY` 路径取得 ConditionGroup 和 Condition。
+2. EvolutionEvidence 第一阶段使用 BM25，而不是继续叠加不可解释的手工乘法因子。
+3. 两路候选通过 RRF 融合相关性排名；RRF 之后不再乘 `C_current × relation_score × condition_score × version_score × temporal_score`。
+4. CURRENT、HISTORICAL、EVOLUTION 的版本选择、旧版抑制与 lineage 去重由独立 Temporal Policy 执行。
+5. 患者条件输出 `MATCHED / MISMATCHED / UNKNOWN`，作为证据适用性状态和生成约束，不与 query relevance 混为一个分数。
 
 ## 18. 评测设计
 
@@ -465,10 +477,12 @@ src/kg_rag/rag_prompt.py
 
 ```text
 Raw text multi-version RAG
-Current multi-version KG-RAG
 Latest-year filtering
-Lineage-aware RAG
-Lineage-aware RAG + condition delta
+Legacy Claim-centered multi-version KG-RAG
+Assertion-centered Snapshot
+Assertion-centered Snapshot + temporal policy
+Snapshot + Evolution BM25
+Snapshot + Evolution BM25 + applicability
 ```
 
 核心指标：

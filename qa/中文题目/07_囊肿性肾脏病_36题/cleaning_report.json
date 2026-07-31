@@ -1,0 +1,22 @@
+{
+  "category_counts": {
+    "exact_duplicate": 1,
+    "missing_decisive_context": 5
+  },
+  "chapter": "07_囊肿性肾脏病_36题",
+  "cleaned_count": 30,
+  "duplicate_removed_count": 1,
+  "removed_count": 6,
+  "removed_reason_counts": {
+    "exact duplicate of retained record_id=07:13, original_index=13": 1,
+    "题干仅剩“狭窄”，未说明是肾动脉狭窄还是其他部位；决定单双肾大小的关键病名残缺，不能独立作答。": 1,
+    "题干仅剩“肿”，无法确定原题是否为单纯性肾囊肿；影像选项需依赖解析补全疾病主体，不能独立作答。": 1,
+    "题干只剩“于”，遗传病主体和问题均完全缺失；选项虽为遗传方式，也无法确定询问多囊肾，不能独立作答。": 1,
+    "题干只剩右括号，未给出需要判断B超表现的疾病；五个影像选项之间无从选择。": 1,
+    "题干只剩右括号，缺少多囊肾等疾病主体；答案只能由解析直接获知，不能独立作答。": 1
+  },
+  "review_count": 0,
+  "review_reason_counts": {},
+  "semantic_removed_count": 5,
+  "source_count": 36
+}

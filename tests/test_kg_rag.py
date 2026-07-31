@@ -1,11 +1,14 @@
 import unittest
 
+from src.kg_rag.applicability import evaluate_applicability
 from src.kg_rag.evidence_packet import build_evidence_packet
 from src.kg_rag.fusion import condition_match_score, relation_match_score, rrf_fusion, version_score
 from src.kg_rag.hybrid_retriever import HybridKGRAGRetriever
 from src.kg_rag.neo4j_retriever import (
+    Neo4jAssertionRetriever,
     Neo4jClaimRetriever,
     Neo4jConnectionError,
+    build_neo4j_assertion_search_statement,
     build_neo4j_claim_search_statement,
     preferred_relations_for_query,
     query_terms,
@@ -15,7 +18,7 @@ from src.kg_rag.neo4j_retriever import (
 
 
 class KGRAGFusionTests(unittest.TestCase):
-    def test_fusion_applies_confidence_condition_and_version_scores(self):
+    def test_fusion_keeps_diagnostics_without_multiplying_rrf(self):
         item_2025 = {
             "claim_id": "C2025",
             "source_year": 2025,
@@ -38,10 +41,6 @@ class KGRAGFusionTests(unittest.TestCase):
             "2025 IgAN with proteinuria treatment",
             {
                 "neo4j": [
-                    {"claim_id": "C2025", "rank": 1, "item": item_2025},
-                    {"claim_id": "C2021", "rank": 2, "item": item_2021},
-                ],
-                "raw_bm25": [
                     {"claim_id": "C2021", "rank": 1, "item": item_2021},
                     {"claim_id": "C2025", "rank": 2, "item": item_2025},
                 ],
@@ -49,8 +48,76 @@ class KGRAGFusionTests(unittest.TestCase):
             topk=2,
         )
 
-        self.assertEqual(fused[0]["claim_id"], "C2025")
+        self.assertEqual(fused[0]["claim_id"], "C2021")
         self.assertGreater(fused[0]["final_score"], fused[1]["final_score"])
+        self.assertEqual(fused[0]["final_score"], fused[0]["rrf_score"])
+        self.assertLess(fused[0]["condition_score"], fused[1]["condition_score"])
+
+    def test_fusion_uses_candidate_id_so_same_claim_assertions_do_not_collapse(self):
+        fused = rrf_fusion(
+            "IgAN treatment",
+            {
+                "neo4j": [
+                    {
+                        "candidate_id": "A1",
+                        "claim_id": "C1",
+                        "rank": 1,
+                        "item": {"candidate_id": "A1", "claim_id": "C1"},
+                    },
+                    {
+                        "candidate_id": "A2",
+                        "claim_id": "C1",
+                        "rank": 2,
+                        "item": {"candidate_id": "A2", "claim_id": "C1"},
+                    },
+                ]
+            },
+            topk=5,
+        )
+
+        self.assertEqual([row["candidate_id"] for row in fused], ["A1", "A2"])
+        self.assertEqual([row["claim_id"] for row in fused], ["C1", "C1"])
+
+    def test_fusion_preserves_richer_neo4j_item_when_evolution_hits_same_assertion(self):
+        fused = rrf_fusion(
+            "IgAN treatment",
+            {
+                "neo4j": [
+                    {
+                        "candidate_id": "A1",
+                        "claim_id": "C1",
+                        "rank": 1,
+                        "item": {
+                            "candidate_id": "A1",
+                            "claim_id": "C1",
+                            "source_statement_id": "1.2.3",
+                            "conditions": [{"condition_id": "COND1"}],
+                        },
+                    }
+                ],
+                "evolution": [
+                    {
+                        "candidate_id": "A1",
+                        "claim_id": "C1",
+                        "rank": 1,
+                        "item": {
+                            "candidate_id": "A1",
+                            "claim_id": "C1",
+                            "source_statement_id": None,
+                            "evolution_evidence": {"evolution_pair_id": "P1"},
+                        },
+                    }
+                ],
+            },
+            topk=1,
+        )
+
+        self.assertEqual(fused[0]["item"]["source_statement_id"], "1.2.3")
+        self.assertEqual(fused[0]["item"]["conditions"], [{"condition_id": "COND1"}])
+        self.assertEqual(
+            fused[0]["item"]["evolution_evidence"]["evolution_pair_id"],
+            "P1",
+        )
 
     def test_condition_score_penalizes_unrequested_child_population(self):
         child_item = {
@@ -88,12 +155,25 @@ class KGRAGFusionTests(unittest.TestCase):
             topk=2,
         )
 
-        self.assertEqual(fused[0]["claim_id"], "C_TX")
+        self.assertEqual(fused[0]["claim_id"], "C_DX")
+        self.assertLess(fused[0]["relation_score"], fused[1]["relation_score"])
 
 
 class KGRAGEvidencePacketTests(unittest.TestCase):
+    def test_applicability_is_three_valued(self):
+        child_item = {"conditions": [{"raw_text": "children with IgAN"}]}
+
+        matched = evaluate_applicability("children with IgAN", child_item)
+        mismatched = evaluate_applicability("adult patients with IgAN", child_item)
+        unknown = evaluate_applicability("IgAN treatment", child_item)
+
+        self.assertEqual(matched["status"], "MATCHED")
+        self.assertEqual(mismatched["status"], "MISMATCHED")
+        self.assertEqual(unknown["status"], "UNKNOWN")
+
     def test_evidence_packet_preserves_claim_assertions_conditions_and_scores(self):
         fused_item = {
+            "candidate_id": "A1",
             "claim_id": "C1",
             "rrf_score": 0.01,
             "C_current": 0.9,
@@ -102,6 +182,8 @@ class KGRAGEvidencePacketTests(unittest.TestCase):
             "final_score": 0.009,
             "source_ranks": {"neo4j": 1},
             "item": {
+                "candidate_id": "A1",
+                "assertion_id": "A1",
                 "claim_id": "C1",
                 "claim_text": "IgAN should receive RAS blockade.",
                 "source_year": 2025,
@@ -116,12 +198,18 @@ class KGRAGEvidencePacketTests(unittest.TestCase):
                 "scoped_conditions": [{"raw_text": "supportive care context"}],
                 "scoped_condition_groups": [{"group_id": "CG_C1_001"}],
                 "entity_names": ["IgAN", "RAS blockade"],
+                "applicability_status": "UNKNOWN",
+                "applicability_reasons": ["required condition not stated"],
             },
         }
 
         packet = build_evidence_packet(fused_item)
 
         self.assertEqual(packet["claim_id"], "C1")
+        self.assertEqual(packet["candidate_id"], "A1")
+        self.assertEqual(packet["assertion_id"], "A1")
+        self.assertEqual(packet["applicability_status"], "UNKNOWN")
+        self.assertEqual(packet["applicability_reasons"], ["required condition not stated"])
         self.assertEqual(packet["claim_text"], "IgAN should receive RAS blockade.")
         self.assertEqual(packet["assertions"], [{"relation": "RECOMMENDED_TREATMENT"}])
         self.assertEqual(packet["conditions"], [{"raw_text": "proteinuria >=0.5 g/d"}])
@@ -133,6 +221,60 @@ class KGRAGEvidencePacketTests(unittest.TestCase):
 
 
 class Neo4jKGRAGTests(unittest.TestCase):
+    def test_assertion_search_statement_uses_exact_condition_scope(self):
+        statement = build_neo4j_assertion_search_statement()
+
+        self.assertIn("MATCH (c:Claim)-[:HAS_ASSERTION]->(a:ClaimAssertion)", statement)
+        self.assertIn("(a)-[:LIMITED_BY]->(root:ConditionGroup)", statement)
+        self.assertIn("[:HAS_SUBGROUP*0..]", statement)
+        self.assertIn("[:HAS_MEMBER]", statement)
+        self.assertIn("a.assertion_id AS candidate_id", statement)
+
+    def test_assertion_retriever_keeps_same_claim_assertions_independent(self):
+        class FakeNeo4jClient:
+            def run(self, statement, parameters):
+                return [
+                    {
+                        "candidate_id": "A_C1_001",
+                        "claim": {"claim_id": "C1", "claim_text": "Combined recommendation.", "source_year": 2025},
+                        "assertion": {
+                            "assertion_id": "A_C1_001",
+                            "relation": "HAS_TREATMENT_TARGET",
+                            "head_entity": "IgAN",
+                            "tail_entity": "proteinuria",
+                        },
+                        "conditions": [{"condition_id": "COND_TARGET", "raw_text": "supportive care"}],
+                        "condition_groups": [{"group_id": "CG_TARGET"}],
+                        "entity_names": ["IgAN", "proteinuria"],
+                        "neo4j_score": 4.0,
+                    },
+                    {
+                        "candidate_id": "A_C1_002",
+                        "claim": {"claim_id": "C1", "claim_text": "Combined recommendation.", "source_year": 2025},
+                        "assertion": {
+                            "assertion_id": "A_C1_002",
+                            "relation": "CONSIDER_DIAGNOSTIC_PROCEDURE",
+                            "head_entity": "IgAN",
+                            "tail_entity": "kidney biopsy",
+                        },
+                        "conditions": [{"condition_id": "COND_BIOPSY", "raw_text": "diagnostic uncertainty"}],
+                        "condition_groups": [{"group_id": "CG_BIOPSY"}],
+                        "entity_names": ["IgAN", "kidney biopsy"],
+                        "neo4j_score": 3.0,
+                    },
+                ]
+
+        results = Neo4jAssertionRetriever(FakeNeo4jClient(), source_year=2025).search(
+            "IgAN target or biopsy",
+            topk=5,
+        )
+
+        self.assertEqual([row["candidate_id"] for row in results], ["A_C1_001", "A_C1_002"])
+        self.assertEqual([row["claim_id"] for row in results], ["C1", "C1"])
+        self.assertEqual(results[0]["item"]["assertion_id"], "A_C1_001")
+        self.assertEqual(results[0]["item"]["conditions"][0]["condition_id"], "COND_TARGET")
+        self.assertEqual(results[1]["item"]["conditions"][0]["condition_id"], "COND_BIOPSY")
+
     def test_neo4j_row_is_converted_to_claim_centered_item(self):
         row = {
             "claim": {

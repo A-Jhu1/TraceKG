@@ -1,0 +1,8 @@
+{
+  "language": "en",
+  "source_language": "zh-CN",
+  "all_related": 39,
+  "core_disease_related": 35,
+  "kg_supportable": 4,
+  "translation_policy": "English fields are translated for evaluation; original Chinese fields are preserved under original_zh. Correct-answer labels and source metadata are unchanged."
+}

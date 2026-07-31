@@ -30,7 +30,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--questions",
-        default="qa/eval-datasets-1782721187040.jsonl",
+        default="qa/unified_evaluation/kdigo2025_guideline_52.jsonl",
         help="MCQ JSONL evaluation dataset.",
     )
     parser.add_argument("--version", default="KDIGO2025", help="Guideline version label for output metadata.")

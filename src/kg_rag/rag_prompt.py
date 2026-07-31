@@ -17,6 +17,10 @@ def format_evidence_for_llm(evidence_packets: list[dict[str, Any]]) -> str:
         if packet.get("source_section"):
             sections.append(f"section: {packet.get('source_section')}")
         sections.append(f"score: {packet.get('final_score')}")
+        if packet.get("applicability_status"):
+            sections.append(f"applicability_status: {packet.get('applicability_status')}")
+            for reason in packet.get("applicability_reasons") or []:
+                sections.append(f"applicability_reason: {reason}")
         sections.append(f"claim: {packet.get('claim_text')}")
         assertions = packet.get("matched_assertions") or packet.get("assertions") or []
         if assertions:
@@ -157,7 +161,9 @@ def build_rag_prompt(question: str, evidence_packets: list[dict[str, Any]]) -> s
     temporal_policy = _temporal_policy_text(temporal_intent.intent)
     return (
         "Answer the clinical guideline question using only the evidence below. "
-        "Mention the guideline year and statement ID when relevant.\n"
+        "Mention the guideline year and statement ID when relevant. "
+        "Do not treat UNKNOWN applicability as MATCHED; state that patient applicability "
+        "cannot be determined when required information is absent.\n"
         f"Temporal intent: {temporal_intent.intent}. {temporal_policy}\n\n"
         f"[Question]\n{question}\n\n"
         f"[Evidence]\n{evidence_text}\n\n"

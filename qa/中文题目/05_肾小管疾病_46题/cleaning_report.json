@@ -1,0 +1,18 @@
+{
+  "category_counts": {
+    "missing_decisive_context": 3
+  },
+  "chapter": "05_肾小管疾病_46题",
+  "cleaned_count": 43,
+  "duplicate_removed_count": 0,
+  "removed_count": 3,
+  "removed_reason_counts": {
+    "共享题干只剩“坏死”，缺少“急性肾小管”这一决定病理表现的限定；必须依赖解析补全疾病名称。": 1,
+    "题干仅有“肾炎”，未指明急性间质性肾炎；多种病理表现选项对应不同肾病，不能独立作答。": 1,
+    "题干仅有“肾炎”，未指明急进性肾小球肾炎；新月体答案依赖解析补入关键疾病类型。": 1
+  },
+  "review_count": 0,
+  "review_reason_counts": {},
+  "semantic_removed_count": 3,
+  "source_count": 46
+}

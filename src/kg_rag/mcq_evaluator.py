@@ -13,7 +13,7 @@ from .neo4j_retriever import Neo4jHTTPClient
 from .rag_prompt import format_evidence_for_llm
 
 
-ANSWER_CHOICES = ("A", "B", "C", "D")
+ANSWER_CHOICES = ("A", "B", "C", "D", "E")
 
 
 @dataclass(frozen=True)
@@ -30,10 +30,12 @@ class MCQQuestion:
 def parse_mcq_row(row: dict[str, Any], *, row_index: int) -> MCQQuestion:
     options = parse_options(row.get("options"))
     correct_answer = str(row.get("correctAnswer") or row.get("correct_answer") or "").strip().upper()
-    if correct_answer not in ANSWER_CHOICES:
+    if correct_answer not in options:
         raise ValueError(f"Invalid correct answer at row {row_index}: {correct_answer!r}")
     question_id = str(row.get("question_id") or row.get("id") or f"q_{row_index:06d}")
-    tags_value = row.get("tags")
+    content = row.get("content") if isinstance(row.get("content"), dict) else {}
+    annotations = row.get("annotations") if isinstance(row.get("annotations"), dict) else {}
+    tags_value = row.get("tags") or content.get("tags")
     if isinstance(tags_value, list):
         tags = [str(tag) for tag in tags_value if str(tag).strip()]
     elif tags_value:
@@ -45,6 +47,7 @@ def parse_mcq_row(row: dict[str, Any], *, row_index: int) -> MCQQuestion:
         or row.get("gold_claim_ids")
         or row.get("expectedClaimIds")
         or row.get("goldClaimIds")
+        or annotations.get("expected_claim_ids")
     )
     return MCQQuestion(
         question_id=question_id,
@@ -77,9 +80,24 @@ def parse_options(value: Any) -> dict[str, str]:
         options_raw = json.loads(value)
     else:
         options_raw = value
-    if not isinstance(options_raw, list) or len(options_raw) != 4:
-        raise ValueError("MCQ options must be a JSON array with exactly four items.")
-    return {choice: str(option) for choice, option in zip(ANSWER_CHOICES, options_raw)}
+    if isinstance(options_raw, dict):
+        options = {
+            str(choice).strip().upper(): str(option)
+            for choice, option in options_raw.items()
+        }
+    elif isinstance(options_raw, list):
+        options = {
+            choice: str(option)
+            for choice, option in zip(ANSWER_CHOICES, options_raw)
+        }
+    else:
+        raise ValueError("MCQ options must be a JSON array or an option-label mapping.")
+    if not 2 <= len(options) <= len(ANSWER_CHOICES):
+        raise ValueError("MCQ options must contain between two and five items.")
+    expected_choices = list(ANSWER_CHOICES[: len(options)])
+    if list(options) != expected_choices:
+        raise ValueError("MCQ option labels must be contiguous from A.")
+    return options
 
 
 def load_mcq_questions(path: str | Path) -> list[MCQQuestion]:
@@ -170,7 +188,7 @@ def evaluate_mcq_questions(
         evidence_packets = _dedupe_evidence_packets(
             shared_evidence_packets + [
                 packet
-                for choice in ANSWER_CHOICES
+                for choice in question.options
                 for packet in option_evidence_packets.get(choice, [])
             ]
         )
@@ -180,7 +198,8 @@ def evaluate_mcq_questions(
             evidence_packets,
         )
         option_evidence_claim_ids = {
-            choice: _claim_ids(verified_option_evidence_packets.get(choice, [])) for choice in ANSWER_CHOICES
+            choice: _claim_ids(verified_option_evidence_packets.get(choice, []))
+            for choice in question.options
         }
         kg_evidence_discrimination = _option_discrimination_metrics(
             option_support_scores,
@@ -316,7 +335,7 @@ def evaluate_mcq_retrieval_only(
         evidence_packets = _dedupe_evidence_packets(
             shared_evidence_packets + [
                 packet
-                for choice in ANSWER_CHOICES
+                for choice in question.options
                 for packet in option_evidence_packets.get(choice, [])
             ]
         )
@@ -329,7 +348,8 @@ def evaluate_mcq_retrieval_only(
             evidence_packets,
         )
         option_evidence_claim_ids = {
-            choice: _claim_ids(verified_option_evidence_packets.get(choice, [])) for choice in ANSWER_CHOICES
+            choice: _claim_ids(verified_option_evidence_packets.get(choice, []))
+            for choice in question.options
         }
         correct_score = float(option_support_scores.get(question.correct_answer) or 0.0)
         wrong_scores = [
@@ -420,7 +440,7 @@ def build_retrieval_query(question: MCQQuestion) -> str:
 def build_option_retrieval_queries(question: MCQQuestion) -> dict[str, str]:
     return {
         choice: f"{question.question}\nCandidate option {choice}: {question.options[choice]}"
-        for choice in ANSWER_CHOICES
+        for choice in question.options
     }
 
 
@@ -446,11 +466,12 @@ def write_evaluation_outputs(
 
 
 def build_no_kg_prompt(question: MCQQuestion) -> str:
+    allowed_answers = "|".join(question.options)
     return (
         "You are answering a single-choice clinical guideline question.\n"
         "Do not use external retrieved evidence. Answer only from the question and options.\n"
         "Return one JSON object only: "
-        '{"answer":"A|B|C|D","rationale":"brief reason","cited_claim_ids":[]}.\n\n'
+        f'{{"answer":"{allowed_answers}","rationale":"brief reason","cited_claim_ids":[]}}.\n\n'
         f"[Question]\n{question.question}\n\n"
         f"[Options]\n{_format_options(question)}\n"
     )
@@ -467,12 +488,15 @@ def build_kg_rag_prompt(
         shared_evidence_text = "No shared Neo4j KG evidence was retrieved."
     option_sections = []
     option_evidence_packets = option_evidence_packets or {}
-    for choice in ANSWER_CHOICES:
+    for choice in question.options:
         option_text = format_evidence_for_llm(option_evidence_packets.get(choice, []))
         if not option_text:
             option_text = f"No option-specific Neo4j KG evidence was retrieved for option {choice}."
         option_sections.append(f"[Option {choice} KG Evidence]\n{option_text}")
-    option_support_summary = _format_option_support_summary(option_evidence_packets)
+    option_support_summary = _format_option_support_summary(
+        option_evidence_packets,
+        choices=question.options,
+    )
     return (
         "You are answering a single-choice clinical guideline question.\n"
         "Use the Neo4j knowledge graph evidence below as the primary source.\n"
@@ -482,7 +506,7 @@ def build_kg_rag_prompt(
         "cited_claim_ids must contain exact claim IDs copied from the evidence, such as KDIGO2025_PP_1.4.1.1.\n"
         "Do not output the literal string \"claim_id\". If no evidence claim supports the answer, output an empty cited_claim_ids list.\n"
         "Return one JSON object only: "
-        '{"answer":"A|B|C|D","rationale":"brief reason","cited_claim_ids":[]}.\n\n'
+        f'{{"answer":"{"|".join(question.options)}","rationale":"brief reason","cited_claim_ids":[]}}.\n\n'
         f"[Question]\n{question.question}\n\n"
         f"[Options]\n{_format_options(question)}\n\n"
         f"[Option Support Summary]\n{option_support_summary}\n\n"
@@ -492,9 +516,13 @@ def build_kg_rag_prompt(
     )
 
 
-def _format_option_support_summary(option_evidence_packets: dict[str, list[dict[str, Any]]]) -> str:
+def _format_option_support_summary(
+    option_evidence_packets: dict[str, list[dict[str, Any]]],
+    *,
+    choices: Any | None = None,
+) -> str:
     lines: list[str] = []
-    for choice in ANSWER_CHOICES:
+    for choice in choices or option_evidence_packets:
         packets = option_evidence_packets.get(choice) or []
         if not packets:
             lines.append(f"Option {choice}: support_score=0; top_claim=null; structured_support=0")
@@ -592,10 +620,10 @@ def extract_choice(raw_response: str) -> str | None:
             return candidate
     if text.upper() in ANSWER_CHOICES:
         return text.upper()
-    match = re.search(r"(?:答案|answer)\s*[:：]?\s*([ABCD])\b", text, flags=re.IGNORECASE)
+    match = re.search(r"(?:答案|answer)\s*[:：]?\s*([ABCDE])\b", text, flags=re.IGNORECASE)
     if match:
         return match.group(1).upper()
-    leading = re.match(r"^\s*([ABCD])[\s.。)、:：-]", text, flags=re.IGNORECASE)
+    leading = re.match(r"^\s*([ABCDE])[\s.。)、:：-]", text, flags=re.IGNORECASE)
     if leading:
         return leading.group(1).upper()
     return None
@@ -629,7 +657,9 @@ def _try_parse_json(text: str) -> Any | None:
 
 
 def _format_options(question: MCQQuestion) -> str:
-    return "\n".join(f"{choice}. {question.options[choice]}" for choice in ANSWER_CHOICES)
+    return "\n".join(
+        f"{choice}. {option}" for choice, option in question.options.items()
+    )
 
 
 def _dedupe_evidence_packets(packets: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -661,7 +691,7 @@ def _option_support_analysis(
 ) -> tuple[dict[str, float], dict[str, list[dict[str, Any]]]]:
     scores: dict[str, float] = {}
     verified_packets: dict[str, list[dict[str, Any]]] = {}
-    for choice in ANSWER_CHOICES:
+    for choice in question.options:
         option_text = question.options[choice]
         original_packet_keys = {
             _packet_key(packet) for packet in option_retrieval_packets.get(choice, [])
@@ -1075,8 +1105,12 @@ def _option_discrimination_metrics(
     option_support_scores: dict[str, float],
     option_evidence_packets: dict[str, list[dict[str, Any]]],
 ) -> dict[str, Any]:
+    choices = tuple(option_support_scores)
     ordered = sorted(
-        ((choice, float(option_support_scores.get(choice) or 0.0)) for choice in ANSWER_CHOICES),
+        (
+            (choice, float(option_support_scores.get(choice) or 0.0))
+            for choice in choices
+        ),
         key=lambda item: (-item[1], item[0]),
     )
     top_choice, top_score = ordered[0]
@@ -1084,7 +1118,8 @@ def _option_discrimination_metrics(
     score_margin = max(0.0, top_score - runner_up_score)
     relative_margin = score_margin / top_score if top_score > 0 else 0.0
     top_claim_ids = {
-        choice: _first_claim_id(option_evidence_packets.get(choice, [])) for choice in ANSWER_CHOICES
+        choice: _first_claim_id(option_evidence_packets.get(choice, []))
+        for choice in choices
     }
     populated_top_claims = [claim_id for claim_id in top_claim_ids.values() if claim_id]
     claim_diversity_confidence = _top_claim_diversity_confidence(populated_top_claims)

@@ -8,8 +8,9 @@ from typing import Any
 from src.kg.kg_materialization import load_jsonl
 from src.kg.temporal_lineage import build_assertion_lineages, lineage_index
 
+from .bm25 import BM25Index
 from .temporal_intent import TemporalIntent, classify_temporal_intent
-from .text_utils import normalize_text, tokenize
+from .text_utils import tokenize
 
 
 class EvolutionEvidenceRetriever:
@@ -38,34 +39,37 @@ class EvolutionEvidenceRetriever:
         ]
         self.lineages = build_assertion_lineages(edges)
         self.lineages_by_assertion = lineage_index(self.lineages)
+        self.documents = [tokenize(_evolution_document(row)) for row in self.records]
+        self.bm25 = BM25Index(self.documents)
 
     def search(self, query: str, topk: int = 20) -> list[dict[str, Any]]:
         intent = classify_temporal_intent(query)
-        query_tokens = set(tokenize(query))
+        scores = self.bm25.get_scores(tokenize(query))
         scored: list[tuple[float, str, dict[str, Any]]] = []
-        for record in self.records:
+        for record, score in zip(self.records, scores):
             item = self._item_for_intent(record, intent)
             if item is None:
                 continue
-            score = _evolution_overlap_score(query_tokens, record)
-            if intent.requested_years and any(
-                int(record.get(key) or 0) in intent.requested_years for key in ("from_year", "to_year")
-            ):
-                score += 1.0
             if score <= 0:
                 continue
-            claim_id = str(item.get("claim_id") or "")
-            scored.append((score, claim_id, item))
+            candidate_id = str(item.get("candidate_id") or item.get("claim_id") or "")
+            scored.append((score, candidate_id, item))
         scored.sort(key=lambda row: (-row[0], row[1]))
         return [
             {
-                "claim_id": claim_id,
+                "candidate_id": candidate_id,
+                "claim_id": item.get("claim_id"),
+                "assertion_id": item.get("assertion_id"),
                 "rank": rank,
                 "score": score,
                 "source": "evolution",
+                "retrieval_method": "bm25",
                 "item": item,
             }
-            for rank, (score, claim_id, item) in enumerate(scored[: max(0, int(topk))], start=1)
+            for rank, (score, candidate_id, item) in enumerate(
+                scored[: max(0, int(topk))],
+                start=1,
+            )
         ]
 
     def _item_for_intent(self, record: dict[str, Any], intent: TemporalIntent) -> dict[str, Any] | None:
@@ -96,6 +100,8 @@ class EvolutionEvidenceRetriever:
         lineage = self.lineages_by_assertion.get(assertion_id, {})
         temporal = _temporal_payload(record, lineage)
         return {
+            "candidate_id": assertion_id,
+            "assertion_id": assertion_id,
             "claim_id": claim_id,
             "claim_text": assertion_text,
             "source_year": year,
@@ -131,6 +137,8 @@ class EvolutionEvidenceRetriever:
             from_assertion_id, {}
         )
         return {
+            "candidate_id": f"EVOLUTION:{pair_id}",
+            "assertion_id": None,
             "claim_id": f"EVOLUTION:{pair_id}",
             "claim_text": record.get("retrieval_text") or record.get("change_summary") or "",
             "source_year": record.get("to_year") or record.get("from_year"),
@@ -161,8 +169,8 @@ class EvolutionEvidenceRetriever:
         }
 
 
-def _evolution_overlap_score(query_tokens: set[str], record: dict[str, Any]) -> float:
-    document = " ".join(
+def _evolution_document(record: dict[str, Any]) -> str:
+    return " ".join(
         str(record.get(key) or "")
         for key in (
             "retrieval_text",
@@ -173,10 +181,6 @@ def _evolution_overlap_score(query_tokens: set[str], record: dict[str, Any]) -> 
             "change_type",
         )
     )
-    doc_tokens = set(tokenize(document))
-    if not query_tokens or not doc_tokens:
-        return 0.0
-    return float(len(query_tokens & doc_tokens))
 
 
 def _condition_delta_as_conditions(record: dict[str, Any]) -> list[dict[str, Any]]:

@@ -25,4 +25,5 @@ outputs/RAG/
 .mypy_cache/
 .ruff_cache/
 .worktrees/
+.codex_tmp/
 *.log

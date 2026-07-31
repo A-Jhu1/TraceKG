@@ -184,6 +184,37 @@ class MCQNeo4jEvaluationTests(unittest.TestCase):
         self.assertEqual(question.options["D"], "Avoid care")
         self.assertIn("KDIGO2025", question.tags)
 
+    def test_parse_mcq_row_accepts_unified_five_choice_record(self):
+        row = {
+            "id": "translated:qa/source.jsonl:4",
+            "question": "Which statement is correct?",
+            "options": {
+                "A": "Option A",
+                "B": "Option B",
+                "C": "Option C",
+                "D": "Option D",
+                "E": "Option E",
+            },
+            "correctAnswer": "E",
+            "questionType": "single_choice",
+            "annotations": {
+                "expected_claim_ids": ["C1"],
+            },
+            "content": {
+                "tags": ["IgAN", "translated"],
+            },
+        }
+
+        question = parse_mcq_row(row, row_index=1)
+        option_queries = build_option_retrieval_queries(question)
+
+        self.assertEqual(question.correct_answer, "E")
+        self.assertEqual(list(question.options), ["A", "B", "C", "D", "E"])
+        self.assertEqual(question.expected_claim_ids, ["C1"])
+        self.assertEqual(question.tags, ["IgAN", "translated"])
+        self.assertEqual(list(option_queries), ["A", "B", "C", "D", "E"])
+        self.assertIn("Candidate option E: Option E", option_queries["E"])
+
     def test_extract_choice_accepts_json_and_plain_model_outputs(self):
         self.assertEqual(extract_choice('{"answer":"C","rationale":"because"}'), "C")
         self.assertEqual(extract_choice("答案：B。依据指南。"), "B")
@@ -281,6 +312,8 @@ class MCQNeo4jEvaluationTests(unittest.TestCase):
         self.assertIn("support_score=1.25", prompt)
         self.assertIn("top_claim=KDIGO2025_PP_B", prompt)
         self.assertIn("HAS_TREATMENT_TARGET", prompt)
+        self.assertIn("Option A: support_score=0", prompt)
+        self.assertIn("Option D: support_score=0", prompt)
 
     def test_option_support_prefers_structured_kg_over_text_only_distractor(self):
         question = parse_mcq_row(
