@@ -1,0 +1,16 @@
+{
+  "category_counts": {},
+  "chapter": "02_肾小球疾病_452题",
+  "cleaned_count": 452,
+  "duplicate_removed_count": 0,
+  "removed_count": 0,
+  "removed_reason_counts": {},
+  "review_count": 3,
+  "review_reason_counts": {
+    "共享病例信息完整，选项均为肾炎病理类型，末句“型是”可推知询问病理类型；但问句缺“病理类”等字样，建议保留复核。": 1,
+    "末句仅为“该患者 62.（ ）”，缺少“诊断为”等诊断谓语；但病例信息完整且选项均为同质的临床综合征诊断，可高置信恢复题意，保守保留复核。": 1,
+    "题干“斑位于”疑似缺“致密”二字，但解剖位置选项及解析均明确指向致密斑，题意可高置信恢复；因术语残缺建议保留复核。": 1
+  },
+  "semantic_removed_count": 0,
+  "source_count": 452
+}

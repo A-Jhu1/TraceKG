@@ -1,0 +1,36 @@
+{
+  "input_root": "qa\\中文题目",
+  "source_files": [
+    "qa\\中文题目\\01_尿液检查_111题\\questions_cleaned.jsonl",
+    "qa\\中文题目\\02_肾小球疾病_452题\\questions_cleaned.jsonl",
+    "qa\\中文题目\\03_泌尿系感染_151题\\questions_cleaned.jsonl",
+    "qa\\中文题目\\04_间质性肾炎_94题\\questions_cleaned.jsonl",
+    "qa\\中文题目\\05_肾小管疾病_46题\\questions_cleaned.jsonl",
+    "qa\\中文题目\\06_肾大血管病_29题\\questions_cleaned.jsonl",
+    "qa\\中文题目\\07_囊肿性肾脏病_36题\\questions_cleaned.jsonl",
+    "qa\\中文题目\\08_肾功能不全_246题\\questions_cleaned.jsonl"
+  ],
+  "input_rows": 1129,
+  "unique_rows": 1127,
+  "duplicate_rows": 2,
+  "excluded_rows": 1088,
+  "core_disease_related": 35,
+  "kg_supportable": 4,
+  "all_related": 39,
+  "input_by_section": {
+    "第1章 尿液检查": 100,
+    "第2章 肾小球疾病": 452,
+    "第3章 泌尿系感染": 143,
+    "第4章 间质性肾炎": 93,
+    "第5章 肾小管疾病": 43,
+    "第6章 肾大血管病": 29,
+    "第7章 囊肿性肾脏病": 30,
+    "第8章 肾功能不全": 239
+  },
+  "retained_by_section": {
+    "第1章 尿液检查": 4,
+    "第2章 肾小球疾病": 30,
+    "第4章 间质性肾炎": 4,
+    "第8章 肾功能不全": 1
+  }
+}

@@ -519,8 +519,8 @@ outputs/KG/TEMPORAL/assertion_evolution_decisions_2012_2021.jsonl
 outputs/KG/TEMPORAL/assertion_evolution_edges_2012_2021.jsonl
 outputs/KG/TEMPORAL/assertion_evolution_decisions_2021_2025.jsonl
 outputs/KG/TEMPORAL/assertion_evolution_edges_2021_2025.jsonl
-outputs/RAG/index/evolution_evidence_2012_2021.jsonl
-outputs/RAG/index/evolution_evidence_2021_2025.jsonl
+outputs/KG/TEMPORAL/evolution_evidence_2012_2021.jsonl
+outputs/KG/TEMPORAL/evolution_evidence_2021_2025.jsonl
 ```
 
 `EvolutionEvidence` 是面向检索的 JSONL 语料，不是当前业务 KG 的新节点类型。它包含新旧断言、共同临床核心、变化类型、`condition_delta` 和线性化 `retrieval_text`。这样可以在不改变现有 Neo4j schema 的前提下，为 BM25 或向量检索提供时间变化证据。
@@ -536,6 +536,19 @@ Question
   -> obsolete/conflicting evidence suppression
   -> condition-delta compatibility
   -> version-aware evidence packet
+  -> answer generation
+```
+
+当前 Snapshot 是 Claim-centered，Evolution Retriever 使用 token overlap；successor evidence 由 Evolution Retriever 提供，Snapshot Cypher 不沿 `EVOLVES_TO` 在线遍历。论文目标方案不应与当前实现混写，完整设计见 [TKDKG_优化后的KG检索策略.md](TKDKG_优化后的KG检索策略.md)。目标流程为：
+
+```text
+Question
+  -> temporal intent + entity/relation/patient-condition parsing
+  -> Assertion-centered Snapshot + EvolutionEvidence BM25
+  -> RRF relevance fusion
+  -> independent temporal policy
+  -> MATCHED / MISMATCHED / UNKNOWN applicability
+  -> assertion-centered evidence packet
   -> answer generation
 ```
 
@@ -568,8 +581,8 @@ python scripts\build_temporal_lineages.py `
 $env:PYTHONPATH='.'
 python -m src.kg_rag.hybrid_retriever `
   --query "How did KDIGO recommendations change from 2021 to 2025?" `
-  --evolution-evidence outputs\RAG\index\evolution_evidence_2012_2021.jsonl `
-  --evolution-evidence outputs\RAG\index\evolution_evidence_2021_2025.jsonl
+  --evolution-evidence outputs\KG\TEMPORAL\evolution_evidence_2012_2021.jsonl `
+  --evolution-evidence outputs\KG\TEMPORAL\evolution_evidence_2021_2025.jsonl
 ```
 
 如果不传 `--evolution-evidence`，系统保持原来的 Neo4j claim-centered 检索行为。
@@ -605,10 +618,12 @@ obsolete/reversal distractor questions
 
 ```text
 Raw multi-version BM25 RAG
-Current multi-version Neo4j KG-RAG
 Latest-year filtering
-Lineage-aware RAG
-Lineage-aware RAG + condition delta
+Current Claim-centered multi-version Neo4j KG-RAG
+Assertion-centered Snapshot
+Assertion-centered Snapshot + temporal policy
+Snapshot + Evolution BM25
+Snapshot + Evolution BM25 + applicability
 ```
 
 核心指标：

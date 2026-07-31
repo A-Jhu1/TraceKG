@@ -1,0 +1,20 @@
+{
+  "category_counts": {
+    "missing_decisive_context": 1
+  },
+  "chapter": "04_间质性肾炎_94题",
+  "cleaned_count": 93,
+  "duplicate_removed_count": 0,
+  "removed_count": 1,
+  "removed_reason_counts": {
+    "共享题干仅有“可有”，缺少IgA肾病等疾病主体；各种管型选项均可能用于不同病变，无法独立作答。": 1
+  },
+  "review_count": 3,
+  "review_reason_counts": {
+    "完整病例可明确急性药物过敏性间质性肾炎，选项也均为肾衰病因；但问句仅剩“竭最可能的病因”，疑缺“急性肾衰”，建议保留复核。": 1,
+    "病例、IgA肾病预后选项及最终问句基本完整，但“显示有超过25%”前缺少肾活检等主语，且题号粘连；不影响答案核对但建议复核文本。": 1,
+    "病例与治疗选项完整，但“治疗疗效差”的具体前置治疗名称缺失；结合已诊断的过敏性间质性肾炎和解析可判断激素冲击，建议保留复核。": 1
+  },
+  "semantic_removed_count": 1,
+  "source_count": 94
+}

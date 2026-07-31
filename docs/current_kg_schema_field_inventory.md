@@ -1181,7 +1181,20 @@ ORDER BY C_current DESC;
 
 当前项目已经实现 Neo4j claim-centered KG-RAG 检索。它不是只返回 Entity-to-Entity 边，而是从语义边回溯到 `Claim`、`ClaimAssertion`、`Condition` 和 `ConditionGroup`，再组装为 evidence packet。
 
-### 24.0 当前版本检索策略
+> 本节记录的是**当前代码事实**，不能直接当作论文目标方法。论文目标检索方案统一见 [TKDKG_优化后的KG检索策略.md](TKDKG_优化后的KG检索策略.md)：候选单元改为 Assertion-centered，条件严格沿 `LIMITED_BY` 作用域获取，EvolutionEvidence 使用 BM25，RRF 只融合相关性排名，时间版本策略与患者适用性判断在融合后独立执行。
+
+### 24.0 当前实现与论文目标边界
+
+| 维度 | 当前代码 | 论文目标方案 |
+|---|---|---|
+| Snapshot 候选单元 | `Claim`，召回后在 Claim 内裁剪 assertion | `ClaimAssertion` |
+| 条件作用域 | 先按 Claim 聚合，再启发式裁剪 | 只沿命中 assertion 的 `LIMITED_BY` 路径获取 |
+| EvolutionEvidence 召回 | token overlap | BM25 |
+| 相关性融合 | RRF 后再乘多个连续分数 | RRF 仅融合相关性排名 |
+| 时间控制 | `version_score`、`temporal_score` 与 lineage 规则 | 独立 Temporal Policy |
+| 患者适用性 | 有限关键词连续分数 | `MATCHED / MISMATCHED / UNKNOWN` |
+
+### 24.1 当前版本检索策略
 
 当前上线评估使用的是 **Neo4j claim-centered KG-RAG**，不是旧的本地 `KG + BM25` 检索计划。
 
@@ -1296,6 +1309,8 @@ rrf_score
 relation_score
 condition_score
 version_score
+temporal_score
+temporal_condition_score
 assertions
   assertion_id
   head_entity
@@ -1379,7 +1394,10 @@ final_score
  * relation_score
  * condition_score
  * version_score
+ * temporal_score
 ```
+
+`temporal_condition_score` 会进入 evidence packet，但当前不参与上述 `final_score`。它用于解释患者条件与新版 `condition_delta` 的兼容程度，避免因为患者不满足适用条件而把支持否定结论所需的新版证据提前过滤掉。
 
 在 claim 被召回后，`neo4j_retriever.py` 会继续执行 claim 内部 scoping：
 
