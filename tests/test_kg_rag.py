@@ -169,6 +169,7 @@ class KGRAGEvidencePacketTests(unittest.TestCase):
 
         self.assertEqual(matched["status"], "MATCHED")
         self.assertEqual(mismatched["status"], "MISMATCHED")
+        self.assertEqual(mismatched["reasons"], ["adult-child population conflict"])
         self.assertEqual(unknown["status"], "UNKNOWN")
 
     def test_evidence_packet_preserves_claim_assertions_conditions_and_scores(self):

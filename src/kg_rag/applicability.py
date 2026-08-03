@@ -42,13 +42,13 @@ def evaluate_applicability(query: str, item: dict[str, Any]) -> dict[str, Any]:
     if condition_tokens & _CHILD_TERMS and query_tokens & _ADULT_TERMS:
         return {
             "status": "MISMATCHED",
-            "reasons": ["evidence is scoped to children but the query specifies adults"],
+            "reasons": ["adult-child population conflict"],
             "matched_conditions": [],
         }
     if condition_tokens & _ADULT_TERMS and query_tokens & _CHILD_TERMS:
         return {
             "status": "MISMATCHED",
-            "reasons": ["evidence is scoped to adults but the query specifies children"],
+            "reasons": ["child-adult population conflict"],
             "matched_conditions": [],
         }
 
