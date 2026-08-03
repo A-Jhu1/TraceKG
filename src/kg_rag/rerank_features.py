@@ -124,7 +124,7 @@ def condition_feature(query: str, item: dict[str, Any]) -> FeatureResult:
             ("query lacks enough numeric detail to verify condition",),
         )
     if textual_match:
-        return FeatureResult(0.75, "MATCHED", ("query partially matches condition text",))
+        return FeatureResult(0.75, "PARTIAL", ("query partially matches condition text",))
     return FeatureResult(
         0.5,
         "UNKNOWN",
@@ -157,9 +157,9 @@ def temporal_feature(query: str, item: dict[str, Any]) -> FeatureResult:
             (f"current query excludes {valid_status} evidence",),
             hard_filter=True,
         )
-    if source_year is not None:
+    if source_year == 2025:
         return FeatureResult(1.0, "MATCHED", ("source is available for current query",))
-    return FeatureResult(0.6, "UNKNOWN", ("source year is unavailable",))
+    return FeatureResult(0.6, "UNKNOWN", ("source is not the current 2025 version",))
 
 
 def qualifier_feature(query: str, item: dict[str, Any]) -> FeatureResult:
@@ -169,8 +169,8 @@ def qualifier_feature(query: str, item: dict[str, Any]) -> FeatureResult:
     if requested is None:
         return FeatureResult(0.8, "UNKNOWN", ("query does not require a qualifier",))
 
-    qualifier_text = " ".join(_qualifier_values(assertion) for assertion in _preferred_assertions(item))
-    if _has_requested_qualifier(requested, qualifier_text):
+    assertions = _preferred_assertions(item)
+    if any(_assertion_has_requested_qualifier(requested, assertion) for assertion in assertions):
         return FeatureResult(1.0, "MATCHED", (f"{requested} qualifier is present",))
     return FeatureResult(
         0.2,
@@ -278,9 +278,14 @@ def _relation_details(assertion: dict[str, Any]) -> tuple[str | None, str]:
     negative = any(term in relation for term in ("NOT_RECOMMENDED", "CONTRAINDICATED", "AVOID")) or any(
         term in combined for term in ("negative", "not_recommend", "not recommend", "contraindicat", "avoid")
     )
-    if any(term in relation for term in ("DIAGNOS", "DIAGNOSTIC", "SCREEN", "BIOPSY")):
+    if any(term in relation for term in ("DIAGNOS", "DIAGNOSTIC", "SCREEN", "BIOPSY", "CONFIRMED_BY")):
         return "diagnosis", "negative" if negative else "positive"
-    if "TREATMENT" in relation or "THERAP" in relation or "INTERVENTION" in relation:
+    if (
+        "TREATMENT" in relation
+        or "THERAP" in relation
+        or "INTERVENTION" in relation
+        or "CONTRAINDICATED" in relation
+    ):
         return "treatment", "negative" if negative else "positive"
     return None, "negative" if negative else "positive"
 
@@ -343,3 +348,20 @@ def _has_requested_qualifier(requested: str, qualifier_text: str) -> bool:
     if requested == "evidence level":
         return "evidence" in text or bool(re.search(r"\b(?:low|moderate|high|very low)\b", text))
     return bool(text)
+
+
+def _assertion_has_requested_qualifier(requested: str, assertion: dict[str, Any]) -> bool:
+    field_by_request = {
+        "recommendation grade": "recommendation_grade",
+        "evidence level": "evidence_level",
+        "strength": "strength",
+        "modality": "modality",
+        "polarity": "polarity",
+    }
+    field = field_by_request[requested]
+    if assertion.get(field) not in (None, ""):
+        return True
+    for endpoint in (assertion.get("head"), assertion.get("tail")):
+        if isinstance(endpoint, dict) and endpoint.get(field) not in (None, ""):
+            return True
+    return _has_requested_qualifier(requested, _qualifier_values(assertion))

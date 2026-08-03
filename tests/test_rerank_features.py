@@ -79,11 +79,62 @@ class RerankFeatureTests(unittest.TestCase):
         self.assertEqual(result.status, "MISSING_REQUIRED")
         self.assertEqual(result.score, 0.2)
 
+    def test_qualifier_accepts_recommendation_grade_field_value_without_grade_text(self):
+        result = qualifier_feature(
+            "What recommendation grade applies?",
+            {"assertions": [{"recommendation_grade": "A"}]},
+        )
+
+        self.assertEqual(result.status, "MATCHED")
+        self.assertEqual(result.score, 1.0)
+
+    def test_qualifier_accepts_evidence_level_field_value_without_evidence_text(self):
+        result = qualifier_feature(
+            "What evidence level supports this?",
+            {"assertions": [{"evidence_level": "1a"}]},
+        )
+
+        self.assertEqual(result.status, "MATCHED")
+        self.assertEqual(result.score, 1.0)
+
+    def test_relation_treats_confirmed_by_as_diagnostic_relation(self):
+        result = relation_feature(
+            "How is IgAN diagnosed?",
+            {"assertions": [{"relation": "CONFIRMED_BY"}]},
+        )
+
+        self.assertEqual(result.status, "MATCHED")
+        self.assertEqual(result.score, 1.0)
+
+    def test_relation_treats_contraindicated_treatment_as_polarity_conflict(self):
+        result = relation_feature(
+            "Which treatment is recommended?",
+            {"assertions": [{"relation": "CONTRAINDICATED_IN"}]},
+        )
+
+        self.assertLess(result.score, 0.5)
+        self.assertIn("polarity conflict", result.reasons)
+
+    def test_condition_labels_text_only_overlap_as_partial(self):
+        result = condition_feature(
+            "IgAN patients receiving supportive care",
+            {"scoped_conditions": [{"raw_text": "under optimized supportive care"}]},
+        )
+
+        self.assertEqual(result.status, "PARTIAL")
+        self.assertEqual(result.score, 0.75)
+
     def test_temporal_rejects_future_source_for_historical_question(self):
         result = temporal_feature("What did the 2021 guideline recommend?", {"source_year": 2025})
 
         self.assertEqual(result.status, "MISMATCHED")
         self.assertTrue(result.hard_filter)
+
+    def test_temporal_current_query_keeps_older_source_unknown(self):
+        result = temporal_feature("What is the current recommendation?", {"source_year": 2021})
+
+        self.assertEqual(result.status, "UNKNOWN")
+        self.assertEqual(result.score, 0.6)
 
 
 if __name__ == "__main__":
