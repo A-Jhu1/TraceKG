@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from math import fsum, isclose, isfinite
 
 
 @dataclass(frozen=True)
@@ -33,9 +34,9 @@ class RerankConfig:
 
     weights: RerankWeights = field(default_factory=RerankWeights)
     use_evidence_aware_score: bool = True
-    use_condition_hard_filter: bool = True
-    use_temporal_hard_filter: bool = True
-    use_qualifier_hard_filter: bool = True
+    hard_filter_population_mismatch: bool = True
+    hard_filter_year_mismatch: bool = True
+    hard_filter_obsolete_current: bool = True
 
     @classmethod
     def rrf_only(cls) -> "RerankConfig":
@@ -49,9 +50,9 @@ class RerankConfig:
                 confidence=0.0,
             ),
             use_evidence_aware_score=False,
-            use_condition_hard_filter=False,
-            use_temporal_hard_filter=False,
-            use_qualifier_hard_filter=False,
+            hard_filter_population_mismatch=False,
+            hard_filter_year_mismatch=False,
+            hard_filter_obsolete_current=False,
         )
 
     def enabled_features(self) -> tuple[str, ...]:
@@ -59,7 +60,9 @@ class RerankConfig:
 
     def validate(self) -> None:
         values = self.weights.as_dict().values()
+        if any(not isfinite(weight) for weight in values):
+            raise ValueError("Rerank weights must be finite")
         if any(weight < 0 for weight in values):
             raise ValueError("Rerank weights must be non-negative")
-        if abs(sum(self.weights.as_dict().values()) - 1.0) > 1e-9:
+        if not isclose(fsum(values), 1.0, rel_tol=0.0, abs_tol=1e-9):
             raise ValueError("Rerank weights must sum to 1")
