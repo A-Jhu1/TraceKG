@@ -135,8 +135,21 @@ def condition_feature(query: str, item: dict[str, Any]) -> FeatureResult:
 def temporal_feature(query: str, item: dict[str, Any]) -> FeatureResult:
     """Check requested historical years and invalidated current evidence."""
 
-    requested_years = {int(year) for year in re.findall(r"\b(2012|2021|2025)\b", str(query))}
+    query_text = str(query)
+    requested_years = {int(year) for year in re.findall(r"\b(2012|2021|2025)\b", query_text)}
     source_year = _source_year(item.get("source_year"))
+    valid_status = str(item.get("valid_status") or item.get("status") or "").lower()
+    asks_current = any(
+        term in query_text.lower()
+        for term in ("current", "currently", "latest", "now", "today", "most recent")
+    )
+    if (asks_current or not requested_years) and valid_status in {"obsolete", "superseded", "invalid"}:
+        return FeatureResult(
+            0.0,
+            "MISMATCHED",
+            (f"current query excludes {valid_status} evidence",),
+            hard_filter=True,
+        )
     if requested_years:
         if source_year is None:
             return FeatureResult(0.6, "UNKNOWN", ("source year is unavailable",))
@@ -149,14 +162,6 @@ def temporal_feature(query: str, item: dict[str, Any]) -> FeatureResult:
             )
         return FeatureResult(1.0, "MATCHED", (f"matched requested year {source_year}",))
 
-    valid_status = str(item.get("valid_status") or item.get("status") or "").lower()
-    if valid_status in {"obsolete", "superseded", "invalid"}:
-        return FeatureResult(
-            0.0,
-            "MISMATCHED",
-            (f"current query excludes {valid_status} evidence",),
-            hard_filter=True,
-        )
     if source_year == 2025:
         return FeatureResult(1.0, "MATCHED", ("source is available for current query",))
     return FeatureResult(0.6, "UNKNOWN", ("source is not the current 2025 version",))
@@ -167,7 +172,9 @@ def qualifier_feature(query: str, item: dict[str, Any]) -> FeatureResult:
 
     requested = _requested_qualifier(query)
     if requested is None:
-        return FeatureResult(0.8, "UNKNOWN", ("query does not require a qualifier",))
+        if any(_qualifier_values(assertion).strip() for assertion in _preferred_assertions(item)):
+            return FeatureResult(1.0, "MATCHED", ("untyped qualifier is present",))
+        return FeatureResult(0.8, "NOT_REQUIRED", ("query does not require a qualifier",))
 
     assertions = _preferred_assertions(item)
     if any(_assertion_has_requested_qualifier(requested, assertion) for assertion in assertions):
@@ -299,7 +306,7 @@ def _source_year(value: Any) -> int | None:
 
 def _requested_qualifier(query: str) -> str | None:
     text = str(query).lower()
-    if "grade" in text or "recommendation strength" in text:
+    if "grade" in text:
         return "recommendation grade"
     if "evidence level" in text or "level of evidence" in text:
         return "evidence level"
@@ -341,15 +348,6 @@ def _qualifier_values(assertion: dict[str, Any]) -> str:
     return " ".join(str(value) for value in values if value not in (None, ""))
 
 
-def _has_requested_qualifier(requested: str, qualifier_text: str) -> bool:
-    text = qualifier_text.lower()
-    if requested == "recommendation grade":
-        return "grade" in text or bool(re.search(r"\b[1-2][abc]\b", text))
-    if requested == "evidence level":
-        return "evidence" in text or bool(re.search(r"\b(?:low|moderate|high|very low)\b", text))
-    return bool(text)
-
-
 def _assertion_has_requested_qualifier(requested: str, assertion: dict[str, Any]) -> bool:
     field_by_request = {
         "recommendation grade": "recommendation_grade",
@@ -364,4 +362,28 @@ def _assertion_has_requested_qualifier(requested: str, assertion: dict[str, Any]
     for endpoint in (assertion.get("head"), assertion.get("tail")):
         if isinstance(endpoint, dict) and endpoint.get(field) not in (None, ""):
             return True
-    return _has_requested_qualifier(requested, _qualifier_values(assertion))
+    return any(_raw_qualifier_supports(requested, text) for text in _raw_qualifier_texts(assertion))
+
+
+def _raw_qualifier_texts(assertion: dict[str, Any]) -> list[str]:
+    texts = [
+        assertion.get("head_qualifier_raw_text"),
+        assertion.get("tail_qualifier_raw_text"),
+    ]
+    for endpoint in (assertion.get("head"), assertion.get("tail")):
+        if isinstance(endpoint, dict):
+            texts.append(endpoint.get("qualifier_raw_text"))
+    return [str(text) for text in texts if text not in (None, "")]
+
+
+def _raw_qualifier_supports(requested: str, raw_text: str) -> bool:
+    text = raw_text.lower()
+    if requested == "recommendation grade":
+        return bool(re.search(r"\b(?:recommendation\s+)?grade\s*[a-z0-9]+\b", text))
+    if requested == "evidence level":
+        return bool(re.search(r"\b(?:evidence\s+)?level\s*(?:\d+[a-z]?|[ivx]+)\b", text))
+    if requested == "strength":
+        return bool(re.search(r"\b(?:strength|strong|weak)\b", text))
+    if requested == "modality":
+        return bool(re.search(r"\b(?:modality|recommend(?:ed)?|consider|suggest|should|may)\b", text))
+    return bool(re.search(r"\b(?:positive|negative|not recommended|contraindicated)\b", text))

@@ -136,6 +136,57 @@ class RerankFeatureTests(unittest.TestCase):
         self.assertEqual(result.status, "UNKNOWN")
         self.assertEqual(result.score, 0.6)
 
+    def test_temporal_current_query_rejects_obsolete_requested_year(self):
+        result = temporal_feature(
+            "Is the 2021 recommendation current?",
+            {"source_year": 2021, "valid_status": "obsolete"},
+        )
+
+        self.assertEqual(result.status, "MISMATCHED")
+        self.assertTrue(result.hard_filter)
+
+    def test_qualifier_strength_query_does_not_accept_only_polarity(self):
+        result = qualifier_feature(
+            "What is the strength?",
+            {"assertions": [{"polarity": "positive"}]},
+        )
+
+        self.assertEqual(result.status, "MISSING_REQUIRED")
+        self.assertEqual(result.score, 0.2)
+
+    def test_qualifier_modality_query_does_not_accept_only_strength(self):
+        result = qualifier_feature(
+            "What modality applies?",
+            {"assertions": [{"strength": "strong"}]},
+        )
+
+        self.assertEqual(result.status, "MISSING_REQUIRED")
+        self.assertEqual(result.score, 0.2)
+
+    def test_qualifier_evidence_level_uses_raw_qualifier_text(self):
+        result = qualifier_feature(
+            "What evidence level supports this?",
+            {"assertions": [{"head_qualifier_raw_text": "Level 1a"}]},
+        )
+
+        self.assertEqual(result.status, "MATCHED")
+        self.assertEqual(result.score, 1.0)
+
+    def test_qualifier_untyped_query_accepts_any_present_qualifier(self):
+        result = qualifier_feature(
+            "What recommendation applies?",
+            {"assertions": [{"polarity": "positive"}]},
+        )
+
+        self.assertEqual(result.status, "MATCHED")
+        self.assertEqual(result.score, 1.0)
+
+    def test_qualifier_untyped_query_without_information_is_not_required(self):
+        result = qualifier_feature("What recommendation applies?", {"assertions": [{}]})
+
+        self.assertEqual(result.status, "NOT_REQUIRED")
+        self.assertEqual(result.score, 0.8)
+
 
 if __name__ == "__main__":
     unittest.main()
