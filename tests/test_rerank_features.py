@@ -1,5 +1,7 @@
 import unittest
 
+from src.kg.schema import ValidStatus
+from src.kg_rag.neo4j_retriever import row_to_assertion_item, row_to_claim_item
 from src.kg_rag.rerank_features import (
     FeatureResult,
     condition_feature,
@@ -15,6 +17,11 @@ class RerankFeatureTests(unittest.TestCase):
 
         with self.assertRaises(AttributeError):
             result.score = 0.0
+
+    def test_feature_result_rejects_non_finite_or_out_of_range_score(self):
+        for score in (float("nan"), float("inf"), -0.01, 1.01):
+            with self.subTest(score=score), self.assertRaises(ValueError):
+                FeatureResult(score=score, status="MATCHED")
 
     def test_condition_matches_numeric_threshold_in_scoped_conditions(self):
         result = condition_feature(
@@ -124,6 +131,67 @@ class RerankFeatureTests(unittest.TestCase):
         self.assertEqual(result.status, "PARTIAL")
         self.assertEqual(result.score, 0.75)
 
+    def test_condition_uses_and_for_multiple_ungrouped_numeric_constraints(self):
+        result = condition_feature(
+            "proteinuria 0.8 g/day and albuminuria 0.5 g/day",
+            {
+                "scoped_conditions": [
+                    {"raw_text": "proteinuria >=0.5 g/day"},
+                    {"raw_text": "albuminuria <=0.3 g/day"},
+                ]
+            },
+        )
+
+        self.assertEqual(result.status, "MISMATCHED")
+        self.assertTrue(result.hard_filter)
+
+    def test_condition_returns_unknown_when_or_group_membership_is_unavailable(self):
+        result = condition_feature(
+            "proteinuria 0.8 g/day",
+            {
+                "scoped_conditions": [{"raw_text": "proteinuria >=1.0 g/day"}],
+                "scoped_condition_groups": [{"group_id": "CG1", "is_root": True, "logic": "OR"}],
+            },
+        )
+
+        self.assertEqual(result.status, "UNKNOWN")
+        self.assertFalse(result.hard_filter)
+        self.assertIn("condition group membership unavailable", result.reasons)
+
+    def test_condition_infers_single_root_and_group_from_scoped_conditions(self):
+        result = condition_feature(
+            "proteinuria 0.8 g/day",
+            {
+                "scoped_conditions": [{"raw_text": "proteinuria >=0.5 g/day"}],
+                "scoped_condition_groups": [{"group_id": "CG1", "is_root": True, "logic": "AND"}],
+            },
+        )
+
+        self.assertEqual(result.status, "MATCHED")
+        self.assertIn("root AND inferred from scoped conditions", result.reasons)
+
+    def test_condition_parses_comma_decimal_range_egfr_and_blood_pressure_measurements(self):
+        cases = (
+            ("proteinuria 1 g/day", "proteinuria >=1,000 mg/day"),
+            ("proteinuria .5 g/day", "proteinuria >=.5 g/day"),
+            ("proteinuria between 0.5 and 1 g/day", "proteinuria >=0.5 g/day"),
+            ("eGFR 25 ml/min per 1.73 m2", "eGFR <30 ml/min per 1.73 m2"),
+            ("blood pressure 130 mmHg", "blood pressure <=130 mmHg"),
+        )
+        for query, condition in cases:
+            with self.subTest(query=query):
+                result = condition_feature(query, {"scoped_conditions": [{"raw_text": condition}]})
+                self.assertEqual(result.status, "MATCHED")
+
+    def test_condition_does_not_hard_filter_when_measurement_dimension_is_unreliable(self):
+        result = condition_feature(
+            "eGFR 0.8 g/day",
+            {"scoped_conditions": [{"raw_text": "eGFR <30 ml/min per 1.73 m2"}]},
+        )
+
+        self.assertEqual(result.status, "UNKNOWN")
+        self.assertFalse(result.hard_filter)
+
     def test_temporal_rejects_future_source_for_historical_question(self):
         result = temporal_feature("What did the 2021 guideline recommend?", {"source_year": 2025})
 
@@ -144,6 +212,19 @@ class RerankFeatureTests(unittest.TestCase):
 
         self.assertEqual(result.status, "MISMATCHED")
         self.assertTrue(result.hard_filter)
+
+    def test_temporal_rejects_canonical_invalid_statuses_and_accepts_enum_values(self):
+        for status in ("contradicted", "not_reaffirmed", ValidStatus.SUPERSEDED):
+            with self.subTest(status=status):
+                result = temporal_feature("What is the current recommendation?", {"source_year": 2025, "valid_status": status})
+                self.assertEqual(result.status, "MISMATCHED")
+                self.assertTrue(result.hard_filter)
+
+    def test_temporal_marks_updated_2025_evidence_as_current_with_reason(self):
+        result = temporal_feature("What is the current recommendation?", {"source_year": 2025, "valid_status": ValidStatus.UPDATED})
+
+        self.assertEqual(result.status, "MATCHED")
+        self.assertIn("updated", result.reasons)
 
     def test_qualifier_strength_query_does_not_accept_only_polarity(self):
         result = qualifier_feature(
@@ -186,6 +267,42 @@ class RerankFeatureTests(unittest.TestCase):
 
         self.assertEqual(result.status, "NOT_REQUIRED")
         self.assertEqual(result.score, 0.8)
+
+    def test_qualifier_reads_top_level_claim_fields_from_neo4j_item_contracts(self):
+        row = {
+            "claim": {"claim_id": "C1", "grade": "1B", "strength": "strong", "evidence_grade": "B"},
+            "assertion": {"assertion_id": "A1", "relation": "RECOMMENDED_TREATMENT"},
+            "assertions": [{"assertion_id": "A1", "relation": "RECOMMENDED_TREATMENT"}],
+            "conditions": [],
+            "condition_groups": [],
+            "entity_names": [],
+        }
+        claim_item = row_to_claim_item(row)
+        assertion_item = row_to_assertion_item(row)
+        for item in (claim_item, assertion_item):
+            with self.subTest(item=item["claim_id"]):
+                self.assertEqual(qualifier_feature("What recommendation grade?", item).status, "MATCHED")
+                self.assertEqual(qualifier_feature("What strength?", item).status, "MATCHED")
+                self.assertEqual(qualifier_feature("What evidence level?", item).status, "MATCHED")
+
+    def test_relation_uses_token_intents_for_latest_treatment_and_other_relation_groups(self):
+        cases = (
+            ("latest treatment recommendation", "RECOMMENDED_TREATMENT"),
+            ("How should this be monitored?", "RECOMMENDS_MONITORING"),
+            ("What risk factors matter?", "HAS_RISK_FACTOR"),
+            ("What treatment target applies?", "HAS_TREATMENT_TARGET"),
+        )
+        for query, relation in cases:
+            with self.subTest(query=query):
+                result = relation_feature(query, {"assertions": [{"relation": relation}]})
+                self.assertEqual(result.status, "MATCHED")
+
+    def test_condition_does_not_conflict_for_mixed_population_and_is_unknown_without_population_query(self):
+        mixed = condition_feature("adult with IgAN", {"scoped_conditions": [{"raw_text": "adults and children with IgAN"}]})
+        unspecified = condition_feature("IgAN treatment", {"scoped_conditions": [{"raw_text": "children with IgAN"}]})
+
+        self.assertNotEqual(mixed.status, "MISMATCHED")
+        self.assertEqual(unspecified.status, "UNKNOWN")
 
 
 if __name__ == "__main__":

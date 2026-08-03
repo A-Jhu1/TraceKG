@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .text_utils import normalize_text, tokenize
+from .text_utils import tokenize
 
 APPLICABILITY_STATUSES = {"MATCHED", "MISMATCHED", "UNKNOWN"}
 
@@ -21,14 +21,66 @@ _NON_DISCRIMINATIVE_TERMS = {
     "recommended",
     "treatment",
     "with",
+    "adult",
+    "adults",
+    "child",
+    "children",
+    "pediatric",
+    "paediatric",
 }
+
+
+def condition_text(condition: Any) -> str:
+    """Return the raw condition fields used by both applicability and reranking."""
+
+    if not isinstance(condition, dict):
+        return str(condition or "")
+    return " ".join(
+        str(condition.get(key) or "")
+        for key in ("raw_text", "population", "anchor_entity", "anchor_entity_id", "qualifier_raw_text")
+    )
+
+
+def population_scope(text: object) -> str | None:
+    """Classify an explicit population as adult, child, or mixed."""
+
+    terms = set(tokenize(text))
+    has_child = bool(terms & _CHILD_TERMS)
+    has_adult = bool(terms & _ADULT_TERMS)
+    if has_child and has_adult:
+        return "mixed"
+    if has_child:
+        return "child"
+    if has_adult:
+        return "adult"
+    return None
+
+
+def population_conflict(query: object, evidence: object) -> str | None:
+    """Return a conflict only for explicitly single-population evidence."""
+
+    query_scope = population_scope(query)
+    evidence_scope = population_scope(evidence)
+    if evidence_scope == "child" and query_scope == "adult":
+        return "adult-child population conflict"
+    if evidence_scope == "adult" and query_scope == "child":
+        return "child-adult population conflict"
+    return None
+
+
+def significant_condition_tokens(text: object) -> set[str]:
+    return {
+        token
+        for token in tokenize(text)
+        if token not in _NON_DISCRIMINATIVE_TERMS and not token.isdigit()
+    }
 
 
 def evaluate_applicability(query: str, item: dict[str, Any]) -> dict[str, Any]:
     """Return MATCHED, MISMATCHED, or UNKNOWN without changing relevance."""
 
     conditions = item.get("scoped_conditions") or item.get("conditions") or []
-    condition_texts = [_condition_text(condition) for condition in conditions if isinstance(condition, dict)]
+    condition_texts = [condition_text(condition) for condition in conditions]
     condition_texts = [text for text in condition_texts if text]
     if not condition_texts:
         return {
@@ -37,28 +89,32 @@ def evaluate_applicability(query: str, item: dict[str, Any]) -> dict[str, Any]:
             "matched_conditions": [],
         }
 
-    query_tokens = set(tokenize(query))
-    condition_tokens = set(tokenize(" ".join(condition_texts)))
-    if condition_tokens & _CHILD_TERMS and query_tokens & _ADULT_TERMS:
+    for text in condition_texts:
+        conflict = population_conflict(query, text)
+        if conflict:
+            return {"status": "MISMATCHED", "reasons": [conflict], "matched_conditions": []}
+    query_scope = population_scope(query)
+    if query_scope is None and any(population_scope(text) in {"adult", "child"} for text in condition_texts):
         return {
-            "status": "MISMATCHED",
-            "reasons": ["adult-child population conflict"],
+            "status": "UNKNOWN",
+            "reasons": ["query does not specify the evidence population"],
             "matched_conditions": [],
         }
-    if condition_tokens & _ADULT_TERMS and query_tokens & _CHILD_TERMS:
+    if query_scope in {"adult", "child"} and any(population_scope(text) == query_scope for text in condition_texts):
         return {
-            "status": "MISMATCHED",
-            "reasons": ["child-adult population conflict"],
-            "matched_conditions": [],
+            "status": "MATCHED",
+            "reasons": ["query explicitly matches evidence population"],
+            "matched_conditions": condition_texts,
         }
 
-    significant_tokens = condition_tokens - _NON_DISCRIMINATIVE_TERMS
+    query_tokens = set(tokenize(query))
+    significant_tokens = significant_condition_tokens(" ".join(condition_texts))
     overlap = significant_tokens & query_tokens
     if overlap:
         matched_conditions = [
             text
             for text in condition_texts
-            if set(tokenize(text)) & overlap
+            if significant_condition_tokens(text) & overlap
         ]
         return {
             "status": "MATCHED",
@@ -70,18 +126,3 @@ def evaluate_applicability(query: str, item: dict[str, Any]) -> dict[str, Any]:
         "reasons": ["the query does not state enough information to verify the required condition"],
         "matched_conditions": [],
     }
-
-
-def _condition_text(condition: dict[str, Any]) -> str:
-    return normalize_text(
-        " ".join(
-            str(condition.get(key) or "")
-            for key in (
-                "raw_text",
-                "population",
-                "anchor_entity",
-                "anchor_entity_id",
-                "qualifier_raw_text",
-            )
-        )
-    )

@@ -1,49 +1,70 @@
-"""Explainable, independent KG reranking features.
-
-These features deliberately do not perform ranking.  They expose the evidence
-behind a possible ranking decision so callers can decide how to combine them.
-"""
+"""Explainable, independent KG reranking features."""
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal, TypeAlias
 
+from .applicability import condition_text, population_conflict, population_scope, significant_condition_tokens
 from .text_utils import tokenize
+
+FeatureStatus: TypeAlias = Literal[
+    "MATCHED", "MISMATCHED", "UNKNOWN", "PARTIAL", "MISSING_REQUIRED", "NOT_REQUIRED"
+]
 
 
 @dataclass(frozen=True)
 class FeatureResult:
     score: float
-    status: str
+    status: FeatureStatus
     reasons: tuple[str, ...] = ()
     hard_filter: bool = False
 
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.score) or not 0.0 <= self.score <= 1.0:
+            raise ValueError("FeatureResult score must be finite and within [0, 1]")
 
-_CHILD_TERMS = {"child", "children", "pediatric", "paediatric"}
-_ADULT_TERMS = {"adult", "adults"}
-_CONDITION_STOPWORDS = {
-    "and", "for", "with", "in", "of", "the", "a", "an", "patient", "patients",
-    "mg", "g", "day", "d", "per",
-}
-_NUMBER_WITH_UNIT_RE = re.compile(
-    r"(?P<operator>>=|<=|>|<|=|≥|≤)?\s*(?P<value>\d+(?:\.\d+)?)\s*"
-    r"(?P<unit>mg\s*/\s*(?:day|d)|g\s*/\s*(?:day|d))\b",
+
+@dataclass(frozen=True)
+class Measurement:
+    variable: str
+    dimension: str
+    operator: str
+    value: float
+    unit: str
+
+
+_NUMBER = r"(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)"
+_UNIT = r"(?:mg\s*/\s*(?:day|d)|g\s*/\s*(?:day|d)|ml\s*/\s*min(?:\s+per\s+1\.73\s*m2)?|mmhg)"
+_MEASUREMENT_RE = re.compile(
+    rf"(?P<operator>>=|<=|>|<|=|≥|≤)?\s*(?P<value>{_NUMBER})\s*(?P<unit>{_UNIT})\b",
     re.IGNORECASE,
 )
+_BETWEEN_RE = re.compile(
+    rf"\bbetween\s+(?P<low>{_NUMBER})\s+and\s+(?P<high>{_NUMBER})\s*(?P<unit>{_UNIT})\b",
+    re.IGNORECASE,
+)
+_RELATION_GROUPS = {
+    "treatment": {"RECOMMENDED_TREATMENT", "CONSIDER_TREATMENT", "NOT_RECOMMENDED_TREATMENT", "AVOID_TREATMENT", "CONTRAINDICATED_IN"},
+    "diagnosis": {"DIAGNOSED_BY", "CONFIRMED_BY", "CONSIDER_DIAGNOSTIC_PROCEDURE", "HAS_NO_VALIDATED_DIAGNOSTIC_BIOMARKER", "REQUIRES_PATHOLOGY_SCORING"},
+    "monitoring": {"RECOMMENDS_MONITORING"},
+    "risk": {"REQUIRES_RISK_ASSESSMENT", "HAS_RISK_FACTOR"},
+    "target": {"HAS_TREATMENT_TARGET"},
+}
+_NEGATIVE_TREATMENT_RELATIONS = {"NOT_RECOMMENDED_TREATMENT", "AVOID_TREATMENT", "CONTRAINDICATED_IN"}
+_INVALID_CURRENT_STATUSES = {"obsolete", "invalid", "superseded", "not_reaffirmed", "contradicted"}
 
 
 def relation_feature(query: str, item: dict[str, Any]) -> FeatureResult:
-    """Assess whether assertion relations answer the query's clinical intent."""
+    """Assess relation intent without substring matches or fusion coupling."""
 
     intent, requested_polarity = _relation_intent(query)
     if intent is None:
         return FeatureResult(0.8, "UNKNOWN", ("no explicit relation intent in query",))
-
-    assertions = _preferred_assertions(item)
-    relations = [_relation_details(assertion) for assertion in assertions]
-    relevant = [details for details in relations if details[0] == intent]
+    relevant = [_relation_details(assertion) for assertion in _preferred_assertions(item)]
+    relevant = [details for details in relevant if details[0] == intent]
     if not relevant:
         return FeatureResult(0.3, "MISMATCHED", (f"query requests {intent} relation",))
     if any(polarity != requested_polarity for _, polarity in relevant):
@@ -52,206 +73,190 @@ def relation_feature(query: str, item: dict[str, Any]) -> FeatureResult:
 
 
 def condition_feature(query: str, item: dict[str, Any]) -> FeatureResult:
-    """Check scoped patient conditions, including numeric thresholds in g/day."""
+    """Evaluate all explicit conditions with variable-bound numeric constraints."""
 
     conditions = item.get("scoped_conditions") or item.get("conditions") or []
-    condition_texts = [_condition_text(condition) for condition in conditions]
-    condition_texts = [text for text in condition_texts if text]
-    if not condition_texts:
+    texts = [condition_text(condition) for condition in conditions]
+    texts = [text for text in texts if text.strip()]
+    if not texts:
         return FeatureResult(1.0, "MATCHED", ("assertion has no explicit condition",))
+    group_reason = _condition_group_reason(item)
+    if group_reason == "condition group membership unavailable":
+        return FeatureResult(0.5, "UNKNOWN", (group_reason,))
 
-    query_tokens = set(tokenize(query))
-    all_condition_tokens = set(tokenize(" ".join(condition_texts)))
-    if all_condition_tokens & _CHILD_TERMS and query_tokens & _ADULT_TERMS:
-        return FeatureResult(
-            0.0,
-            "MISMATCHED",
-            ("adult-child population conflict",),
-            hard_filter=True,
-        )
-    if all_condition_tokens & _ADULT_TERMS and query_tokens & _CHILD_TERMS:
-        return FeatureResult(
-            0.0,
-            "MISMATCHED",
-            ("child-adult population conflict",),
-            hard_filter=True,
-        )
+    for text in texts:
+        conflict = population_conflict(query, text)
+        if conflict:
+            return FeatureResult(0.0, "MISMATCHED", (conflict,), True)
+    if population_scope(query) is None and any(population_scope(text) in {"adult", "child"} for text in texts):
+        return FeatureResult(0.5, "UNKNOWN", ("query does not specify the evidence population",))
 
     query_measurements = _measurements(query)
-    textual_match = False
-    missing_numeric_context = False
-    for condition_text in condition_texts:
-        condition_tokens = _significant_tokens(condition_text)
-        overlap = condition_tokens & query_tokens
-        if overlap:
-            textual_match = True
-
-        thresholds = _measurements(condition_text)
-        if not thresholds:
-            continue
-        if not overlap:
-            continue
-        if not query_measurements:
-            missing_numeric_context = True
-            continue
-        for query_operator, query_value in query_measurements:
-            for threshold_operator, threshold_value in thresholds:
-                satisfies = _satisfies_threshold(
-                    query_operator,
-                    query_value,
-                    threshold_operator,
-                    threshold_value,
-                )
-                if satisfies is True:
-                    return FeatureResult(
-                        1.0,
-                        "MATCHED",
-                        ("numeric condition threshold satisfied",),
-                    )
-                if satisfies is False:
-                    return FeatureResult(
-                        0.0,
-                        "MISMATCHED",
-                        ("numeric condition threshold conflicts with query",),
-                        hard_filter=True,
-                    )
-                missing_numeric_context = True
-
-    if missing_numeric_context:
-        return FeatureResult(
-            0.5,
-            "UNKNOWN",
-            ("query lacks enough numeric detail to verify condition",),
-        )
-    if textual_match:
-        return FeatureResult(0.75, "PARTIAL", ("query partially matches condition text",))
-    return FeatureResult(
-        0.5,
-        "UNKNOWN",
-        ("query does not state enough information to verify condition",),
-    )
+    outcomes = [_evaluate_condition(query, text, query_measurements) for text in texts]
+    prefix = (group_reason,) if group_reason else ()
+    if any(outcome == "MISMATCHED" for outcome in outcomes):
+        return FeatureResult(0.0, "MISMATCHED", prefix + ("numeric condition threshold conflicts with query",), True)
+    if any(outcome == "UNKNOWN" for outcome in outcomes):
+        return FeatureResult(0.5, "UNKNOWN", prefix + ("query lacks enough detail to verify all conditions",))
+    if any(outcome == "PARTIAL" for outcome in outcomes):
+        return FeatureResult(0.75, "PARTIAL", prefix + ("query partially matches condition text",))
+    return FeatureResult(1.0, "MATCHED", prefix + ("all condition constraints satisfied",))
 
 
 def temporal_feature(query: str, item: dict[str, Any]) -> FeatureResult:
-    """Check requested historical years and invalidated current evidence."""
+    """Check historical intent and canonical current-evidence validity."""
 
-    query_text = str(query)
-    requested_years = {int(year) for year in re.findall(r"\b(2012|2021|2025)\b", query_text)}
+    text = str(query)
+    requested_years = {int(value) for value in re.findall(r"\b(2012|2021|2025)\b", text)}
     source_year = _source_year(item.get("source_year"))
-    valid_status = str(item.get("valid_status") or item.get("status") or "").lower()
-    asks_current = any(
-        term in query_text.lower()
-        for term in ("current", "currently", "latest", "now", "today", "most recent")
-    )
-    if (asks_current or not requested_years) and valid_status in {"obsolete", "superseded", "invalid"}:
-        return FeatureResult(
-            0.0,
-            "MISMATCHED",
-            (f"current query excludes {valid_status} evidence",),
-            hard_filter=True,
-        )
+    status = _status_text(item.get("valid_status") or item.get("status"))
+    asks_current = any(term in text.lower() for term in ("current", "currently", "latest", "now", "today", "most recent"))
+    if (asks_current or not requested_years) and status in _INVALID_CURRENT_STATUSES:
+        return FeatureResult(0.0, "MISMATCHED", (f"current query excludes {status} evidence",), True)
     if requested_years:
         if source_year is None:
             return FeatureResult(0.6, "UNKNOWN", ("source year is unavailable",))
         if source_year not in requested_years:
-            return FeatureResult(
-                0.0,
-                "MISMATCHED",
-                (f"source year {source_year} does not match requested year",),
-                hard_filter=True,
-            )
+            return FeatureResult(0.0, "MISMATCHED", (f"source year {source_year} does not match requested year",), True)
         return FeatureResult(1.0, "MATCHED", (f"matched requested year {source_year}",))
-
     if source_year == 2025:
-        return FeatureResult(1.0, "MATCHED", ("source is available for current query",))
+        reasons = ("updated", "evidence is current-usable") if status == "updated" else ("source is available for current query",)
+        return FeatureResult(1.0, "MATCHED", reasons)
     return FeatureResult(0.6, "UNKNOWN", ("source is not the current 2025 version",))
 
 
 def qualifier_feature(query: str, item: dict[str, Any]) -> FeatureResult:
-    """Check whether requested recommendation/evidence qualifiers are present."""
+    """Match a requested qualifier type against claim and assertion contracts."""
 
     requested = _requested_qualifier(query)
+    records = _qualifier_records(item)
     if requested is None:
-        if any(_qualifier_values(assertion).strip() for assertion in _preferred_assertions(item)):
+        if any(_qualifier_values(record).strip() for record in records):
             return FeatureResult(1.0, "MATCHED", ("untyped qualifier is present",))
         return FeatureResult(0.8, "NOT_REQUIRED", ("query does not require a qualifier",))
-
-    assertions = _preferred_assertions(item)
-    if any(_assertion_has_requested_qualifier(requested, assertion) for assertion in assertions):
+    if any(_record_has_requested_qualifier(requested, record) for record in records):
         return FeatureResult(1.0, "MATCHED", (f"{requested} qualifier is present",))
-    return FeatureResult(
-        0.2,
-        "MISSING_REQUIRED",
-        (f"query requires {requested} qualifier but evidence does not provide it",),
-    )
+    return FeatureResult(0.2, "MISSING_REQUIRED", (f"query requires {requested} qualifier but evidence does not provide it",))
 
 
-def _preferred_assertions(item: dict[str, Any]) -> list[dict[str, Any]]:
-    assertions = item.get("matched_assertions") or item.get("assertions") or []
-    return [assertion for assertion in assertions if isinstance(assertion, dict)]
+def _condition_group_reason(item: dict[str, Any]) -> str | None:
+    groups = item.get("scoped_condition_groups") or item.get("condition_groups") or []
+    if not groups:
+        return None
+    if item.get("condition_group_edges"):
+        return "condition group membership unavailable"
+    if len(groups) == 1 and isinstance(groups[0], dict) and groups[0].get("is_root") is True and str(groups[0].get("logic") or "").upper() == "AND":
+        return "root AND inferred from scoped conditions"
+    return "condition group membership unavailable"
 
 
-def _condition_text(condition: Any) -> str:
-    if not isinstance(condition, dict):
-        return str(condition or "")
-    return " ".join(
-        str(condition.get(key) or "")
-        for key in ("raw_text", "population", "anchor_entity", "anchor_entity_id", "qualifier_raw_text")
-    )
+def _evaluate_condition(query: str, evidence_text: str, query_measurements: list[Measurement]) -> str:
+    evidence_measurements = _measurements(evidence_text)
+    if evidence_measurements:
+        for threshold in evidence_measurements:
+            compatible = [measurement for measurement in query_measurements if _compatible(measurement, threshold)]
+            if not compatible:
+                return "UNKNOWN"
+            outcomes = [_satisfies_threshold(measurement, threshold) for measurement in compatible]
+            if any(outcome is True for outcome in outcomes):
+                continue
+            if any(outcome is False for outcome in outcomes):
+                return "MISMATCHED"
+            return "UNKNOWN"
+        return "MATCHED"
+    if significant_condition_tokens(evidence_text) & set(tokenize(query)):
+        return "PARTIAL"
+    if population_scope(evidence_text) is not None and population_scope(evidence_text) == population_scope(query):
+        return "MATCHED"
+    return "UNKNOWN"
 
 
-def _significant_tokens(text: str) -> set[str]:
-    return {token for token in tokenize(text) if token not in _CONDITION_STOPWORDS and not token.isdigit()}
+def _measurements(text: object) -> list[Measurement]:
+    value = str(text)
+    results: list[Measurement] = []
+    covered: list[tuple[int, int]] = []
+    for match in _BETWEEN_RE.finditer(value):
+        unit, dimension, factor = _canonical_unit(match.group("unit"))
+        variable = _measurement_variable(value, match.start())
+        if not unit or not variable:
+            continue
+        results.extend((
+            Measurement(variable, dimension, ">=", _as_number(match.group("low")) * factor, unit),
+            Measurement(variable, dimension, "<=", _as_number(match.group("high")) * factor, unit),
+        ))
+        covered.append(match.span())
+    for match in _MEASUREMENT_RE.finditer(value):
+        if any(match.start() >= start and match.end() <= end for start, end in covered):
+            continue
+        unit, dimension, factor = _canonical_unit(match.group("unit"))
+        variable = _measurement_variable(value, match.start())
+        if not unit or not variable:
+            continue
+        results.append(Measurement(variable, dimension, _operator(match.group("operator")), _as_number(match.group("value")) * factor, unit))
+    return results
 
 
-def _measurements(text: str) -> list[tuple[str, float]]:
-    measurements: list[tuple[str, float]] = []
-    for match in _NUMBER_WITH_UNIT_RE.finditer(str(text)):
-        value = float(match.group("value"))
-        unit = re.sub(r"\s+", "", match.group("unit").lower())
-        if unit.startswith("mg/"):
-            value /= 1000.0
-        operator = {"≥": ">=", "≤": "<="}.get(match.group("operator") or "=", match.group("operator") or "=")
-        measurements.append((operator, value))
-    return measurements
+def _as_number(value: str) -> float:
+    return float(value.replace(",", ""))
 
 
-def _satisfies_threshold(
-    query_operator: str,
-    query_value: float,
-    threshold_operator: str,
-    threshold_value: float,
-) -> bool | None:
-    """Return whether a query value proves a threshold, or None when it cannot."""
+def _canonical_unit(unit: str) -> tuple[str, str, float]:
+    clean = re.sub(r"\s+", "", unit.lower())
+    if clean.startswith("mg/"):
+        return "g/day", "mass_rate", 0.001
+    if clean.startswith("g/"):
+        return "g/day", "mass_rate", 1.0
+    if clean.startswith("ml/min"):
+        return "ml/min/1.73m2", "gfr", 1.0
+    if clean == "mmhg":
+        return "mmhg", "pressure", 1.0
+    return "", "", 1.0
 
-    lower, lower_inclusive, upper, upper_inclusive = _numeric_bounds(query_operator, query_value)
-    if threshold_operator == ">=":
-        if lower is not None and lower >= threshold_value:
+
+def _measurement_variable(text: str, position: int) -> str | None:
+    prefix = text[:position].lower()
+    candidates = ("albuminuria", "proteinuria", "egfr", "e gfr", "blood pressure", "bp")
+    found = [(prefix.rfind(name), name) for name in candidates if prefix.rfind(name) >= 0]
+    if not found:
+        return None
+    name = max(found)[1]
+    return {"e gfr": "egfr", "blood pressure": "blood_pressure", "bp": "blood_pressure"}.get(name, name)
+
+
+def _operator(value: str | None) -> str:
+    return {"≥": ">=", "≤": "<="}.get(value or "=", value or "=")
+
+
+def _compatible(left: Measurement, right: Measurement) -> bool:
+    return left.variable == right.variable and left.dimension == right.dimension and left.unit == right.unit
+
+
+def _satisfies_threshold(query: Measurement, threshold: Measurement) -> bool | None:
+    lower, lower_inclusive, upper, upper_inclusive = _numeric_bounds(query.operator, query.value)
+    target = threshold.value
+    if threshold.operator == ">=":
+        if lower is not None and lower >= target:
             return True
-        if upper is not None and (upper < threshold_value or (upper == threshold_value and not upper_inclusive)):
+        if upper is not None and (upper < target or (upper == target and not upper_inclusive)):
             return False
-    elif threshold_operator == ">":
-        if lower is not None and (lower > threshold_value or (lower == threshold_value and not lower_inclusive)):
+    elif threshold.operator == ">":
+        if lower is not None and (lower > target or (lower == target and not lower_inclusive)):
             return True
-        if upper is not None and (upper < threshold_value or (upper == threshold_value and upper_inclusive)):
+        if upper is not None and (upper < target or (upper == target and upper_inclusive)):
             return False
-    elif threshold_operator == "<=":
-        if upper is not None and upper <= threshold_value:
+    elif threshold.operator == "<=":
+        if upper is not None and upper <= target:
             return True
-        if lower is not None and (lower > threshold_value or (lower == threshold_value and not lower_inclusive)):
+        if lower is not None and (lower > target or (lower == target and not lower_inclusive)):
             return False
-    elif threshold_operator == "<":
-        if upper is not None and (upper < threshold_value or (upper == threshold_value and not upper_inclusive)):
+    elif threshold.operator == "<":
+        if upper is not None and (upper < target or (upper == target and not upper_inclusive)):
             return True
-        if lower is not None and (lower > threshold_value or (lower == threshold_value and lower_inclusive)):
+        if lower is not None and (lower > target or (lower == target and lower_inclusive)):
             return False
-    elif threshold_operator == "=":
-        if query_operator == "=":
-            return query_value == threshold_value
-        if lower is not None and (lower > threshold_value or (lower == threshold_value and not lower_inclusive)):
-            return False
-        if upper is not None and (upper < threshold_value or (upper == threshold_value and not upper_inclusive)):
-            return False
+    elif threshold.operator == "=":
+        if query.operator == "=":
+            return query.value == target
     return None
 
 
@@ -268,32 +273,29 @@ def _numeric_bounds(operator: str, value: float) -> tuple[float | None, bool, fl
 
 
 def _relation_intent(query: str) -> tuple[str | None, str]:
-    text = str(query).lower()
-    negative = bool(re.search(r"\b(not\s+(?:recommend|recommended|use)|avoid|contraindicat|should not)\b", text))
-    if any(term in text for term in ("diagnos", "biopsy", "test", "screen")):
+    tokens = set(tokenize(query))
+    text = " ".join(tokens)
+    negative = bool(re.search(r"\b(?:not recommended|not recommend|should not|avoid|contraindicated)\b", text))
+    if tokens & {"target", "goal", "threshold"}:
+        return "target", "negative" if negative else "positive"
+    if tokens & {"monitor", "monitoring", "monitored"} or {"follow", "up"} <= tokens:
+        return "monitoring", "negative" if negative else "positive"
+    if tokens & {"diagnosis", "diagnose", "diagnosed", "diagnostic", "biopsy", "confirmed", "biomarker", "test"}:
         return "diagnosis", "negative" if negative else "positive"
-    if any(term in text for term in ("treatment", "treat", "therapy", "recommend", "medication", "intervention")):
+    if tokens & {"risk", "prognosis", "toxicity", "factor", "factors", "progression"}:
+        return "risk", "negative" if negative else "positive"
+    if tokens & {"treatment", "therapy", "treat", "recommend", "recommended", "recommendation", "medication", "intervention"}:
         return "treatment", "negative" if negative else "positive"
     return None, "positive"
 
 
 def _relation_details(assertion: dict[str, Any]) -> tuple[str | None, str]:
     relation = str(assertion.get("relation") or "").upper()
-    combined = " ".join(
-        str(assertion.get(key) or "").lower() for key in ("polarity", "modality")
-    )
-    negative = any(term in relation for term in ("NOT_RECOMMENDED", "CONTRAINDICATED", "AVOID")) or any(
-        term in combined for term in ("negative", "not_recommend", "not recommend", "contraindicat", "avoid")
-    )
-    if any(term in relation for term in ("DIAGNOS", "DIAGNOSTIC", "SCREEN", "BIOPSY", "CONFIRMED_BY")):
-        return "diagnosis", "negative" if negative else "positive"
-    if (
-        "TREATMENT" in relation
-        or "THERAP" in relation
-        or "INTERVENTION" in relation
-        or "CONTRAINDICATED" in relation
-    ):
-        return "treatment", "negative" if negative else "positive"
+    combined = " ".join(str(assertion.get(key) or "").lower() for key in ("polarity", "modality"))
+    negative = relation in _NEGATIVE_TREATMENT_RELATIONS or any(term in combined for term in ("negative", "not_recommend", "not recommend", "contraindicat", "avoid"))
+    for intent, relations in _RELATION_GROUPS.items():
+        if relation in relations:
+            return intent, "negative" if negative else "positive"
     return None, "negative" if negative else "positive"
 
 
@@ -302,6 +304,10 @@ def _source_year(value: Any) -> int | None:
         return int(value) if value is not None else None
     except (TypeError, ValueError):
         return None
+
+
+def _status_text(value: Any) -> str:
+    return str(getattr(value, "value", value) or "").lower()
 
 
 def _requested_qualifier(query: str) -> str | None:
@@ -319,58 +325,43 @@ def _requested_qualifier(query: str) -> str | None:
     return None
 
 
-def _qualifier_values(assertion: dict[str, Any]) -> str:
-    values = [
-        assertion.get(key)
-        for key in (
-            "head_qualifier_raw_text",
-            "tail_qualifier_raw_text",
-            "recommendation_grade",
-            "evidence_level",
-            "strength",
-            "modality",
-            "polarity",
-        )
-    ]
-    for endpoint in (assertion.get("head"), assertion.get("tail")):
+def _preferred_assertions(item: dict[str, Any]) -> list[dict[str, Any]]:
+    assertions = item.get("matched_assertions") or item.get("assertions") or []
+    return [assertion for assertion in assertions if isinstance(assertion, dict)]
+
+
+def _qualifier_records(item: dict[str, Any]) -> list[dict[str, Any]]:
+    return [item, *_preferred_assertions(item)]
+
+
+def _qualifier_values(record: dict[str, Any]) -> str:
+    fields = ("head_qualifier_raw_text", "tail_qualifier_raw_text", "recommendation_grade", "grade", "evidence_level", "evidence_grade", "strength", "modality", "polarity")
+    values = [record.get(field) for field in fields]
+    for endpoint in (record.get("head"), record.get("tail")):
         if isinstance(endpoint, dict):
-            values.extend(
-                endpoint.get(key)
-                for key in (
-                    "qualifier_raw_text",
-                    "recommendation_grade",
-                    "evidence_level",
-                    "strength",
-                    "modality",
-                    "polarity",
-                )
-            )
+            values.extend(endpoint.get(field) for field in ("qualifier_raw_text", "recommendation_grade", "grade", "evidence_level", "evidence_grade", "strength", "modality", "polarity"))
     return " ".join(str(value) for value in values if value not in (None, ""))
 
 
-def _assertion_has_requested_qualifier(requested: str, assertion: dict[str, Any]) -> bool:
-    field_by_request = {
-        "recommendation grade": "recommendation_grade",
-        "evidence level": "evidence_level",
-        "strength": "strength",
-        "modality": "modality",
-        "polarity": "polarity",
-    }
-    field = field_by_request[requested]
-    if assertion.get(field) not in (None, ""):
+def _record_has_requested_qualifier(requested: str, record: dict[str, Any]) -> bool:
+    fields = {
+        "recommendation grade": ("recommendation_grade", "grade"),
+        "evidence level": ("evidence_level", "evidence_grade"),
+        "strength": ("strength",),
+        "modality": ("modality",),
+        "polarity": ("polarity",),
+    }[requested]
+    if any(record.get(field) not in (None, "") for field in fields):
         return True
-    for endpoint in (assertion.get("head"), assertion.get("tail")):
-        if isinstance(endpoint, dict) and endpoint.get(field) not in (None, ""):
+    for endpoint in (record.get("head"), record.get("tail")):
+        if isinstance(endpoint, dict) and any(endpoint.get(field) not in (None, "") for field in fields):
             return True
-    return any(_raw_qualifier_supports(requested, text) for text in _raw_qualifier_texts(assertion))
+    return any(_raw_qualifier_supports(requested, raw) for raw in _raw_qualifier_texts(record))
 
 
-def _raw_qualifier_texts(assertion: dict[str, Any]) -> list[str]:
-    texts = [
-        assertion.get("head_qualifier_raw_text"),
-        assertion.get("tail_qualifier_raw_text"),
-    ]
-    for endpoint in (assertion.get("head"), assertion.get("tail")):
+def _raw_qualifier_texts(record: dict[str, Any]) -> list[str]:
+    texts = [record.get("head_qualifier_raw_text"), record.get("tail_qualifier_raw_text")]
+    for endpoint in (record.get("head"), record.get("tail")):
         if isinstance(endpoint, dict):
             texts.append(endpoint.get("qualifier_raw_text"))
     return [str(text) for text in texts if text not in (None, "")]
