@@ -51,7 +51,16 @@ def population_scope(text: object) -> str | None:
         if term in _CHILD_TERMS or term in _ADULT_TERMS
     ]
     negation_terms = {"not", "no", "non", "without", "excluding", "excluded", "except", "neither", "never"}
-    if any(set(terms[max(0, index - 4): index + 5]) & negation_terms for index in population_positions):
+    exclusion_patterns = (("other", "than"), ("apart", "from"), ("all", "but"), ("except", "for"))
+    if any(
+        set(terms[max(0, index - 4): index + 5]) & negation_terms
+        or any(
+            tuple(terms[max(0, index - 4): index + 5][offset: offset + len(pattern)]) == pattern
+            for pattern in exclusion_patterns
+            for offset in range(len(terms[max(0, index - 4): index + 5]))
+        )
+        for index in population_positions
+    ):
         return None
     terms = set(terms)
     has_child = bool(terms & _CHILD_TERMS)

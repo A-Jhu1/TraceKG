@@ -55,6 +55,25 @@ class RerankFeatureTests(unittest.TestCase):
                 self.assertEqual(result.status, "UNKNOWN")
                 self.assertFalse(result.hard_filter)
 
+    def test_condition_population_multitoken_exclusions_are_not_hard_filters(self):
+        for text in (
+            "patients other than children",
+            "all patients apart from children",
+            "all but children",
+            "except for pediatric patients",
+        ):
+            with self.subTest(text=text):
+                result = condition_feature("adult with IgAN", {"scoped_conditions": [{"raw_text": text}]})
+                self.assertEqual(result.status, "UNKNOWN")
+                self.assertFalse(result.hard_filter)
+
+    def test_condition_affirmative_child_populations_still_conflict_with_adult_query(self):
+        for text in ("children with IgAN", "pediatric patients with IgAN"):
+            with self.subTest(text=text):
+                result = condition_feature("adult with IgAN", {"scoped_conditions": [{"raw_text": text}]})
+                self.assertEqual(result.status, "MISMATCHED")
+                self.assertTrue(result.hard_filter)
+
     def test_condition_converts_milligrams_per_day_to_grams_per_day(self):
         result = condition_feature(
             "proteinuria 0.8 g/day",
