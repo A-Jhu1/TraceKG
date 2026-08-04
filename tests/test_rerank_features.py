@@ -175,6 +175,16 @@ class RerankFeatureTests(unittest.TestCase):
         self.assertEqual(result.status, "MISMATCHED")
         self.assertTrue(result.hard_filter)
 
+    def test_condition_keeps_unknown_when_a_required_variable_is_missing_from_query(self):
+        result = condition_feature(
+            "proteinuria 0.8 g/day",
+            {"scoped_conditions": [{"raw_text": "eGFR <30 ml/min per 1.73 m2 and proteinuria >=0.5 g/day"}]},
+        )
+
+        self.assertEqual(result.status, "UNKNOWN")
+        self.assertEqual(result.score, 0.5)
+        self.assertFalse(result.hard_filter)
+
     def test_condition_keeps_measurement_variable_binding_local_to_its_clause(self):
         result = condition_feature(
             "proteinuria 0.8 g/day. Medication dose should be increased.",
@@ -188,6 +198,15 @@ class RerankFeatureTests(unittest.TestCase):
         result = condition_feature(
             "proteinuria 0.8 g/day",
             {"scoped_conditions": [{"raw_text": "proteinuria is present; medication dose >=500 mg/day"}]},
+        )
+
+        self.assertEqual(result.status, "UNKNOWN")
+        self.assertFalse(result.hard_filter)
+
+    def test_condition_does_not_inherit_variable_across_conjunction_clause(self):
+        result = condition_feature(
+            "proteinuria 0.8 g/day",
+            {"scoped_conditions": [{"raw_text": "proteinuria is present and medication dose >=500 mg/day"}]},
         )
 
         self.assertEqual(result.status, "UNKNOWN")

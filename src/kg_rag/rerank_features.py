@@ -157,9 +157,11 @@ def _evaluate_condition(query: str, evidence_text: str, query_measurements: list
     if evidence_measurements:
         saw_comparable = False
         saw_unknown = False
+        saw_missing_required = False
         for threshold in evidence_measurements:
             compatible = [measurement for measurement in query_measurements if _compatible(measurement, threshold)]
             if not compatible:
+                saw_missing_required = True
                 continue
             saw_comparable = True
             outcomes = [_satisfies_threshold(measurement, threshold) for measurement in compatible]
@@ -168,7 +170,7 @@ def _evaluate_condition(query: str, evidence_text: str, query_measurements: list
             if any(outcome is True for outcome in outcomes):
                 continue
             saw_unknown = True
-        if saw_unknown or not saw_comparable:
+        if saw_unknown or saw_missing_required or not saw_comparable:
             return "UNKNOWN"
         return "MATCHED"
     if significant_condition_tokens(evidence_text) & set(tokenize(query)):
@@ -223,6 +225,7 @@ def _canonical_unit(unit: str) -> tuple[str, str, float]:
 def _measurement_variable(text: str, position: int) -> str | None:
     prefix = text[:position].lower()
     clause = re.split(r"[.;:!?]", prefix)[-1]
+    clause = re.split(r"\s+(?:and|or)\s+(?![.\d])", clause)[-1]
     candidates = ("albuminuria", "proteinuria", "egfr", "e gfr", "blood pressure", "bp")
     found = [(clause.rfind(name), name) for name in candidates if clause.rfind(name) >= 0]
     if not found:
