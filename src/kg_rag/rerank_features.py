@@ -75,6 +75,17 @@ def relation_feature(query: str, item: dict[str, Any]) -> FeatureResult:
 def condition_feature(query: str, item: dict[str, Any]) -> FeatureResult:
     """Evaluate all explicit conditions with variable-bound numeric constraints."""
 
+    branches = _or_query_branches(query)
+    if len(branches) > 1:
+        results = [condition_feature(branch, item) for branch in branches]
+        if any(result.status == "MATCHED" for result in results):
+            return FeatureResult(1.0, "MATCHED", ("query OR branch satisfies condition",))
+        if any(result.status == "PARTIAL" for result in results):
+            return FeatureResult(0.75, "PARTIAL", ("query OR branch partially matches condition",))
+        if any(result.status == "UNKNOWN" for result in results):
+            return FeatureResult(0.5, "UNKNOWN", ("query OR branch cannot be verified",))
+        return FeatureResult(0.0, "MISMATCHED", ("all query OR branches conflict with condition",), True)
+
     conditions = item.get("scoped_conditions") or item.get("conditions") or []
     texts = [condition_text(condition) for condition in conditions]
     texts = [text for text in texts if text.strip()]
@@ -92,8 +103,7 @@ def condition_feature(query: str, item: dict[str, Any]) -> FeatureResult:
         return FeatureResult(0.5, "UNKNOWN", ("query does not specify the evidence population",))
 
     query_measurements = _measurements(query)
-    query_has_or = bool(re.search(r"\bor\b", str(query), re.IGNORECASE))
-    outcomes = [_evaluate_condition(query, text, query_measurements, query_has_or) for text in texts]
+    outcomes = [_evaluate_condition(query, text, query_measurements, False) for text in texts]
     prefix = (group_reason,) if group_reason else ()
     if any(outcome == "MISMATCHED" for outcome in outcomes):
         return FeatureResult(0.0, "MISMATCHED", prefix + ("numeric condition threshold conflicts with query",), True)
@@ -116,7 +126,7 @@ def temporal_feature(query: str, item: dict[str, Any]) -> FeatureResult:
     asks_historical = any(term in lower_text for term in ("historically", "historical", "former", "previous", "previously", "before the update", "prior"))
     if asks_historical and not requested_years and status in _INVALID_CURRENT_STATUSES:
         return FeatureResult(0.75, "PARTIAL", ("historical intent", f"{status} evidence"))
-    if (asks_current or not requested_years) and status in _INVALID_CURRENT_STATUSES:
+    if asks_current and status in _INVALID_CURRENT_STATUSES:
         return FeatureResult(0.0, "MISMATCHED", (f"current query excludes {status} evidence",), True)
     if requested_years:
         if source_year is None:
@@ -126,6 +136,8 @@ def temporal_feature(query: str, item: dict[str, Any]) -> FeatureResult:
         return FeatureResult(1.0, "MATCHED", (f"matched requested year {source_year}",))
     if status == "updated":
         return FeatureResult(0.75, "PARTIAL", ("updated", "successor exists"))
+    if status in _INVALID_CURRENT_STATUSES:
+        return FeatureResult(0.75, "PARTIAL", ("ambiguous temporal intent", f"{status} evidence"))
     if source_year == 2025:
         return FeatureResult(1.0, "MATCHED", ("source is available for current query",))
     return FeatureResult(0.6, "UNKNOWN", ("source is not the current 2025 version",))
@@ -154,6 +166,13 @@ def _condition_group_reason(item: dict[str, Any]) -> str | None:
     if len(groups) == 1 and isinstance(groups[0], dict) and groups[0].get("is_root") is True and str(groups[0].get("logic") or "").upper() == "AND":
         return "root AND inferred from scoped conditions"
     return "condition group membership unavailable"
+
+
+def _or_query_branches(query: str) -> list[str]:
+    if not re.search(r"\bor\b", str(query), re.IGNORECASE):
+        return [str(query)]
+    branches = [part.strip() for part in re.split(r"\bor\b", str(query), flags=re.IGNORECASE)]
+    return [branch for branch in branches if branch]
 
 
 def _evaluate_condition(query: str, evidence_text: str, query_measurements: list[Measurement], query_has_or: bool) -> str:
@@ -345,11 +364,11 @@ def _requested_qualifier(query: str) -> str | None:
     text = str(query).lower()
     if re.search(r"\bevidence\s+grade\b", text):
         return "evidence level"
-    if re.search(r"\brecommendation\s+grade\b", text) or re.search(r"\bgrade\b", text):
-        return "recommendation grade"
     if re.search(r"\bevidence\s+level\b|\blevel\s+of\s+evidence\b", text):
         return "evidence level"
-    if re.search(r"\bstrength\b", text):
+    if re.search(r"\brecommendation\s+grade\b|\bgrade\s+of\s+recommendation\b", text):
+        return "recommendation grade"
+    if re.search(r"\bstrength\s+of\s+recommendation\b|\brecommendation\s+strength\b", text):
         return "strength"
     if "modality" in text:
         return "modality"

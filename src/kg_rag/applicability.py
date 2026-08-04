@@ -44,20 +44,16 @@ def condition_text(condition: Any) -> str:
 def population_scope(text: object) -> str | None:
     """Classify an explicit population as adult, child, or mixed."""
 
-    lower = str(text or "").lower()
-    if any(
-        phrase in lower
-        for phrase in (
-            "not limited to child",
-            "not limited to pediatric",
-            "non-pediatric",
-            "non pediatric",
-            "excluding child",
-            "exclude child",
-        )
-    ):
+    terms = tokenize(text)
+    population_positions = [
+        index
+        for index, term in enumerate(terms)
+        if term in _CHILD_TERMS or term in _ADULT_TERMS
+    ]
+    negation_terms = {"not", "no", "non", "without", "excluding", "excluded", "except", "neither", "never"}
+    if any(set(terms[max(0, index - 4): index + 5]) & negation_terms for index in population_positions):
         return None
-    terms = set(tokenize(text))
+    terms = set(terms)
     has_child = bool(terms & _CHILD_TERMS)
     has_adult = bool(terms & _ADULT_TERMS)
     if has_child and has_adult:

@@ -48,6 +48,13 @@ class RerankFeatureTests(unittest.TestCase):
         self.assertEqual(result.status, "UNKNOWN")
         self.assertFalse(result.hard_filter)
 
+    def test_condition_population_restriction_and_exclusion_phrases_are_ambiguous(self):
+        for text in ("not restricted to children", "not exclusive to children", "not only children", "excluding children"):
+            with self.subTest(text=text):
+                result = condition_feature("adult with IgAN", {"scoped_conditions": [{"raw_text": text}]})
+                self.assertEqual(result.status, "UNKNOWN")
+                self.assertFalse(result.hard_filter)
+
     def test_condition_converts_milligrams_per_day_to_grams_per_day(self):
         result = condition_feature(
             "proteinuria 0.8 g/day",
@@ -84,6 +91,15 @@ class RerankFeatureTests(unittest.TestCase):
         self.assertEqual(result.status, "MATCHED")
         self.assertFalse(result.hard_filter)
 
+    def test_condition_query_or_with_different_variables_keeps_unresolved_branch_non_hard(self):
+        result = condition_feature(
+            "proteinuria 0.3 g/day or albuminuria 0.8 g/day",
+            {"scoped_conditions": [{"raw_text": "proteinuria >=0.5 g/day"}]},
+        )
+
+        self.assertEqual(result.status, "UNKNOWN")
+        self.assertFalse(result.hard_filter)
+
     def test_relation_penalizes_negative_treatment_for_positive_recommendation(self):
         result = relation_feature(
             "Which treatment is recommended for IgAN?",
@@ -118,6 +134,12 @@ class RerankFeatureTests(unittest.TestCase):
 
     def test_qualifier_does_not_infer_intent_from_graded_or_strengthening_words(self):
         for query in ("Is CKD graded?", "Is treatment strengthening warranted?"):
+            with self.subTest(query=query):
+                result = qualifier_feature(query, {"assertions": [{}]})
+                self.assertEqual(result.status, "NOT_REQUIRED")
+
+    def test_qualifier_requires_explicit_recommendation_context_for_bare_grade_or_strength(self):
+        for query in ("What CKD grade?", "What muscle strength?"):
             with self.subTest(query=query):
                 result = qualifier_feature(query, {"assertions": [{}]})
                 self.assertEqual(result.status, "NOT_REQUIRED")
@@ -354,6 +376,12 @@ class RerankFeatureTests(unittest.TestCase):
         self.assertEqual(result.score, 0.75)
         self.assertFalse(result.hard_filter)
 
+    def test_temporal_generic_query_keeps_old_evidence_non_hard_without_current_intent(self):
+        result = temporal_feature("IgAN treatment", {"source_year": 2021, "valid_status": "superseded"})
+
+        self.assertEqual(result.status, "PARTIAL")
+        self.assertFalse(result.hard_filter)
+
     def test_temporal_rejects_canonical_invalid_statuses_and_accepts_enum_values(self):
         for status in ("contradicted", "not_reaffirmed", ValidStatus.SUPERSEDED):
             with self.subTest(status=status):
@@ -387,7 +415,7 @@ class RerankFeatureTests(unittest.TestCase):
 
     def test_qualifier_strength_query_does_not_accept_only_polarity(self):
         result = qualifier_feature(
-            "What is the strength?",
+            "What is the recommendation strength?",
             {"assertions": [{"polarity": "positive"}]},
         )
 
