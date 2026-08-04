@@ -8,7 +8,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .evidence_gate import GateThresholds, evaluate_evidence_gate
+from .evidence_gate import (
+    GateThresholds,
+    evaluate_evidence_gate,
+    sanitize_option_support_score,
+)
 from .hybrid_retriever import HybridKGRAGRetriever
 from .neo4j_retriever import Neo4jHTTPClient
 from .rag_prompt import format_evidence_for_llm
@@ -1119,11 +1123,29 @@ def _option_discrimination_metrics(
     choices = tuple(option_support_scores)
     ordered = sorted(
         (
-            (choice, float(option_support_scores.get(choice) or 0.0))
+            (choice, sanitize_option_support_score(option_support_scores.get(choice)))
             for choice in choices
         ),
         key=lambda item: (-item[1], item[0]),
     )
+    if len(ordered) < 2:
+        top_choice, top_score = ordered[0] if ordered else (None, 0.0)
+        return {
+            "confidence": 0.0,
+            "reason": "insufficient_option_count",
+            "top_choice": top_choice,
+            "top_score": top_score,
+            "runner_up_choice": None,
+            "runner_up_score": 0.0,
+            "score_margin": 0.0,
+            "relative_score_margin": 0.0,
+            "top_claim_ids": {
+                choice: _first_claim_id(option_evidence_packets.get(choice, []))
+                for choice in choices
+            },
+            "top_claim_diversity_confidence": 0.0,
+            "answer_span_discrimination_confidence": 0.0,
+        }
     top_choice, top_score = ordered[0]
     runner_up_choice, runner_up_score = ordered[1]
     score_margin = max(0.0, top_score - runner_up_score)

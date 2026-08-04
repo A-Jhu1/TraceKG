@@ -105,6 +105,85 @@ def test_missing_or_nonfinite_metrics_are_not_treated_as_strong_evidence():
     assert decision.discrimination_confidence == 0.0
 
 
+def test_unbounded_additive_option_support_remains_strong_evidence():
+    decision = evaluate_evidence_gate(
+        [_complete_packet()],
+        option_support_scores={"A": 2.06, "B": 0.0},
+        discrimination={"confidence": 1.0},
+        thresholds=GateThresholds(
+            min_option_support=0.1,
+            min_discrimination=0.1,
+            min_coverage=0.75,
+        ),
+    )
+
+    assert decision.status == "SUFFICIENT"
+    assert decision.top_option_support == 2.06
+
+
+def test_boolean_runtime_metrics_are_not_treated_as_numeric_support():
+    decision = evaluate_evidence_gate(
+        [_complete_packet()],
+        option_support_scores={"A": True, "B": False},
+        discrimination={"confidence": True},
+        thresholds=GateThresholds(),
+    )
+
+    assert decision.status == "INSUFFICIENT"
+    assert decision.top_option_support == 0.0
+    assert decision.discrimination_confidence == 0.0
+
+
+@pytest.mark.parametrize("scores", [{}, {"A": 0.9}])
+def test_mcq_requires_at_least_two_option_scores(scores):
+    decision = evaluate_evidence_gate(
+        [_complete_packet()],
+        option_support_scores=scores,
+        discrimination={"confidence": 1.0},
+        thresholds=GateThresholds(),
+    )
+
+    assert decision.status == "INSUFFICIENT"
+    assert "fewer than two option support scores" in decision.reasons
+
+
+def test_filtered_candidate_audit_ignores_malformed_entries():
+    decision = evaluate_evidence_gate(
+        [],
+        filtered_candidates=[None, 7, {"hard_filter_reasons": 42}],
+        thresholds=GateThresholds(),
+    )
+
+    assert decision.status == "INSUFFICIENT"
+    assert decision.reasons == ("no evidence packets",)
+
+
+def test_filtered_candidate_audit_ignores_non_string_reasons():
+    decision = evaluate_evidence_gate(
+        [],
+        filtered_candidates=[
+            {"hard_filter_reasons": [None, 7, "", "adult-child population conflict"]}
+        ],
+        thresholds=GateThresholds(),
+    )
+
+    assert decision.status == "CONFLICTING"
+    assert decision.reasons == ("adult-child population conflict",)
+
+
+@pytest.mark.parametrize("malformed", ["not-a-score", math.nan, math.inf, -1.0, True])
+def test_malformed_option_support_cannot_pass_the_gate(malformed):
+    decision = evaluate_evidence_gate(
+        [_complete_packet()],
+        option_support_scores={"A": malformed, "B": 0.0},
+        discrimination={"confidence": 1.0},
+        thresholds=GateThresholds(),
+    )
+
+    assert decision.status == "INSUFFICIENT"
+    assert decision.top_option_support == 0.0
+
+
 def test_coverage_does_not_combine_partial_components_from_unrelated_packets():
     packets = [
         {"claim_id": "C1", "score_components": {"relation": 1.0, "condition": 1.0}},

@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from src.kg_rag.mcq_evaluator import (
     _flatten_packet_text,
+    _option_discrimination_metrics,
     _option_support_analysis,
     build_kg_rag_prompt,
     build_neo4j_retriever,
@@ -171,6 +172,27 @@ class EvidenceFormattingTests(unittest.TestCase):
 
 
 class MCQNeo4jEvaluationTests(unittest.TestCase):
+    def test_option_discrimination_handles_fewer_than_two_options(self):
+        for scores in ({}, {"A": 2.06}):
+            with self.subTest(scores=scores):
+                metrics = _option_discrimination_metrics(scores, {})
+
+                self.assertEqual(metrics["confidence"], 0.0)
+                self.assertEqual(metrics["reason"], "insufficient_option_count")
+
+    def test_option_discrimination_preserves_unbounded_additive_margin(self):
+        metrics = _option_discrimination_metrics(
+            {"A": 2.06, "B": 0.0},
+            {
+                "A": [{"claim_id": "C_A"}],
+                "B": [{"claim_id": "C_B"}],
+            },
+        )
+
+        self.assertEqual(metrics["top_score"], 2.06)
+        self.assertEqual(metrics["score_margin"], 2.06)
+        self.assertEqual(metrics["confidence"], 1.0)
+
     def test_parse_mcq_row_decodes_string_options_and_assigns_id(self):
         row = {
             "questionType": "single_choice",
