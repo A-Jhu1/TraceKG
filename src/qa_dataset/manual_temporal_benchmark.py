@@ -120,9 +120,18 @@ def validate_question(row: Mapping[str, Any]) -> None:
     lineage = row["expected_lineage_id"]
     if lineage is not None:
         _nonempty_string(lineage, "expected_lineage_id")
-    _string_list(row["required_conditions"], "required_conditions")
-    _string_list(row["required_qualifiers"], "required_qualifiers")
+    required_conditions = _string_list(
+        row["required_conditions"], "required_conditions"
+    )
+    required_qualifiers = _string_list(
+        row["required_qualifiers"], "required_qualifiers"
+    )
     _nonempty_string(row["gold_rationale"], "gold_rationale")
+
+    if question_type == "out_of_scope" and support != "INSUFFICIENT":
+        raise ValueError("out_of_scope items require expected_kg_support=INSUFFICIENT")
+    if support == "INSUFFICIENT" and question_type != "out_of_scope":
+        raise ValueError("INSUFFICIENT items require question_type='out_of_scope'")
 
     change_type = row["expected_change_type"]
     if question_type == "evolution":
@@ -137,20 +146,40 @@ def validate_question(row: Mapping[str, Any]) -> None:
     if support == "SUFFICIENT":
         if not claim_ids:
             raise ValueError("SUFFICIENT items require expected_claim_ids")
+        if not source_years:
+            raise ValueError("SUFFICIENT items require expected_source_years")
         if lineage is None:
             raise ValueError("SUFFICIENT items require expected_lineage_id")
-        _validate_evidence_spans(row["evidence_spans"], source_years)
+        _validate_evidence_spans(row["evidence_spans"], source_years, claim_ids)
     else:
         if claim_ids:
             raise ValueError("INSUFFICIENT items require expected_claim_ids=[]")
         if row["evidence_spans"] != []:
             raise ValueError("INSUFFICIENT items require evidence_spans=[]")
+        if source_years:
+            raise ValueError("INSUFFICIENT items require expected_source_years=[]")
+        if lineage is not None:
+            raise ValueError("INSUFFICIENT items require expected_lineage_id=null")
+        for field, value in (
+            ("acceptable_claim_paths", row.get("acceptable_claim_paths")),
+            ("expected_temporal_statuses", row.get("expected_temporal_statuses")),
+            ("expected_versions", row.get("expected_versions")),
+            ("required_conditions", required_conditions),
+            ("required_qualifiers", required_qualifiers),
+        ):
+            if value:
+                raise ValueError(f"INSUFFICIENT items require empty {field}")
 
     _enum(row["split"], SPLITS, "split")
     referenced_claims = set(claim_ids)
     referenced_claims.update(_validate_acceptable_paths(row.get("acceptable_claim_paths")))
     _validate_statuses(row.get("expected_temporal_statuses"), referenced_claims)
-    _validate_versions(row.get("expected_versions"), referenced_claims)
+    _validate_versions(
+        row.get("expected_versions"),
+        referenced_claims,
+        expected_years=set(source_years),
+        evidence_spans=row["evidence_spans"],
+    )
     hard_negatives = set(
         _string_list(
             row.get("hard_negative_claim_ids", []), "hard_negative_claim_ids"
@@ -254,29 +283,31 @@ def load_jsonl(path: str | Path) -> list[dict[str, Any]]:
 
 def build_manifest(
     development_path: str | Path,
-    test_path: str | Path,
+    test_path: str | Path | None,
     *,
     output_path: str | Path | None = None,
     expected_development: int = 40,
     expected_test: int = 120,
 ) -> dict[str, Any]:
-    """Validate both JSONL files and return a reproducibility manifest."""
+    """Validate one or both JSONL splits and return a reproducibility manifest."""
     development_source = Path(development_path)
-    test_source = Path(test_path)
     development = load_jsonl(development_source)
-    test = load_jsonl(test_source)
+    test_source = Path(test_path) if test_path is not None else None
+    test = load_jsonl(test_source) if test_source is not None else []
     validate_benchmark(
         development,
         test,
         expected_development=expected_development,
         expected_test=expected_test,
     )
+    splits = {
+        "development": _split_manifest(development_source, development),
+    }
+    if test_source is not None:
+        splits["test"] = _split_manifest(test_source, test)
     manifest = {
         "schema_version": "1.0",
-        "splits": {
-            "development": _split_manifest(development_source, development),
-            "test": _split_manifest(test_source, test),
-        },
+        "splits": splits,
     }
     if output_path is not None:
         destination = Path(output_path)
@@ -297,7 +328,11 @@ def _validate_options(value: Any) -> None:
         _nonempty_string(text, f"options.{label}")
 
 
-def _validate_evidence_spans(value: Any, expected_years: Sequence[int]) -> None:
+def _validate_evidence_spans(
+    value: Any,
+    expected_years: Sequence[int],
+    expected_claim_ids: Sequence[str],
+) -> None:
     if not isinstance(value, list) or not value:
         raise ValueError("SUFFICIENT items require reviewed evidence_spans")
     span_years: set[int] = set()
@@ -310,6 +345,10 @@ def _validate_evidence_spans(value: Any, expected_years: Sequence[int]) -> None:
         _nonempty_string(span.get("statement_id"), f"{prefix}.statement_id")
         _nonempty_string(span.get("text"), f"{prefix}.text")
         _nonempty_string(span.get("reviewed_by"), f"{prefix}.reviewed_by")
+        if "claim_id" in span:
+            claim_id = _nonempty_string(span["claim_id"], f"{prefix}.claim_id")
+            if claim_id not in expected_claim_ids:
+                raise ValueError(f"{prefix}.claim_id must reference a gold claim")
     missing_years = set(expected_years) - span_years
     if missing_years:
         raise ValueError(
@@ -361,7 +400,13 @@ def _validate_statuses(value: Any, referenced_claims: set[str]) -> None:
         _enum(status, VALID_STATUSES, f"expected_temporal_statuses.{claim}")
 
 
-def _validate_versions(value: Any, referenced_claims: set[str]) -> None:
+def _validate_versions(
+    value: Any,
+    referenced_claims: set[str],
+    *,
+    expected_years: set[int],
+    evidence_spans: Any,
+) -> None:
     if value is None:
         return
     if not isinstance(value, Mapping):
@@ -376,7 +421,23 @@ def _validate_versions(value: Any, referenced_claims: set[str]) -> None:
             raise ValueError(
                 f"expected_versions.{claim} requires source_year and version"
             )
-        _year(version["source_year"], f"expected_versions.{claim}.source_year")
+        field = f"expected_versions.{claim}.source_year"
+        source_year = _year(version["source_year"], field)
+        if source_year not in expected_years:
+            raise ValueError(
+                f"{field} must belong to expected_source_years "
+                f"{sorted(expected_years)!r}"
+            )
+        matching_span_years = {
+            span.get("source_year")
+            for span in evidence_spans
+            if isinstance(span, Mapping) and span.get("claim_id") == claim
+        }
+        if matching_span_years and source_year not in matching_span_years:
+            raise ValueError(
+                f"{field} for {claim} must agree with claim evidence years "
+                f"{sorted(matching_span_years)!r}"
+            )
         _nonempty_string(version["version"], f"expected_versions.{claim}.version")
 
 
@@ -408,7 +469,7 @@ def _validate_annotators(value: Any) -> None:
         if adjudicator in {author, reviewer}:
             raise ValueError("annotators.adjudicator_id must be independent")
     elif adjudicator is not None:
-        _nonempty_string(adjudicator, "annotators.adjudicator_id")
+        raise ValueError("AGREED review must not include adjudicator_id")
 
 
 def _validate_metrics(value: Any) -> None:

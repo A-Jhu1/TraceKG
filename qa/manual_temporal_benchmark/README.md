@@ -26,7 +26,7 @@
 
 时间意图必须和运行时代码一致，只能取 `CURRENT`、`HISTORICAL`、`EVOLUTION`。旧写法 `HISTORY` 已废弃，校验器会明确拒绝。`historical_snapshot` 对应 `HISTORICAL`，`evolution` 对应 `EVOLUTION`，其余类型对应 `CURRENT`。
 
-`SUFFICIENT` 题必须有至少一个真实 Claim ID、lineage、非空 rationale，并提供人工核验的 evidence span。每个 span 至少包含 `source_year`、`statement_id`、原文 `text` 和 `reviewed_by`，且覆盖全部 `expected_source_years`。`INSUFFICIENT` 题必须使用 `expected_claim_ids=[]` 和 `evidence_spans=[]`。`EVOLUTION` 题必须提供严格递增的两个年份，并将 `expected_change_type` 设为 `ADDED`、`REMOVED`、`STRENGTHENED`、`WEAKENED`、`MODIFIED` 或 `UNCHANGED`；其他题的该字段必须为 `null`。
+`SUFFICIENT` 题必须有至少一个真实 Claim ID、lineage、source year、非空 rationale，并提供人工核验的 evidence span。每个 span 至少包含 `source_year`、`statement_id`、原文 `text` 和 `reviewed_by`，且覆盖全部 `expected_source_years`。`out_of_scope` 与 `expected_kg_support=INSUFFICIENT` 严格等价；这类题的 Claim、lineage、source year、evidence、条件/限定词、可接受路径、时间状态和版本预期都必须为空。`EVOLUTION` 题必须提供严格递增的两个年份，并将 `expected_change_type` 设为 `ADDED`、`REMOVED`、`STRENGTHENED`、`WEAKENED`、`MODIFIED` 或 `UNCHANGED`；其他题的该字段必须为 `null`。
 
 ## 可选的严格审计字段
 
@@ -34,10 +34,10 @@
 
 - `acceptable_claim_paths`：按 `historical`、`current`、`evolution` 分类的可接受 Claim ID 路径；演化路径至少含旧、新两个 Claim；
 - `expected_temporal_statuses`：Claim ID 到 KG `ValidStatus` 的映射；
-- `expected_versions`：Claim ID 到 `{source_year, version}` 的映射；
+- `expected_versions`：Claim ID 到 `{source_year, version}` 的映射；年份必须属于 `expected_source_years`，若 evidence span 带有对应 `claim_id`，两者年份也必须一致；
 - `hard_negative_claim_ids`：真实但不应命中的版本、条件或极性干扰 Claim，必须与 gold/可接受路径互斥；
 - `provenance`：至少记录 `source_guideline` 与 `source_path`；
-- `annotators`：记录 `author_id`、独立的 `reviewer_id`、`review_status`，如需仲裁则加独立 `adjudicator_id`；
+- `annotators`：记录 `author_id`、独立的 `reviewer_id`、`review_status`；`AGREED` 不得携带 `adjudicator_id`，`ADJUDICATED` 必须提供与前两者都不同的仲裁者；
 - `metrics`：人工置信度等 `[0, 1]` 有限数；拒绝 NaN、Infinity、布尔值和越界值。
 
 示例：
@@ -60,7 +60,18 @@
 python scripts/validate_manual_temporal_benchmark.py `
   --development qa/manual_temporal_benchmark/development_40.jsonl `
   --test qa/manual_temporal_benchmark/test_120.jsonl `
-  --manifest-out qa/manual_temporal_benchmark/manifest.json
+  --manifest qa/manual_temporal_benchmark/manifest.json
 ```
 
-无效 JSON 或记录会输出确定性的 `文件:行号:字段错误` 并以非零状态退出。成功后 manifest 记录两个 split 的 SHA-256、记录数和四类计数。
+只校验开发集时必须显式指定 `--skip-test`，不会伪造跨 split 校验：
+
+```powershell
+python scripts/validate_manual_temporal_benchmark.py `
+  --development qa/manual_temporal_benchmark/development_40.jsonl `
+  --skip-test `
+  --manifest qa/manual_temporal_benchmark/development_manifest.json
+```
+
+`--test` 与 `--skip-test` 必须且只能选一个。`--manifest-out` 保留为 `--manifest` 的向后兼容别名。
+
+无效 JSON 或记录会输出确定性的 `文件:行号:字段错误` 并以非零状态退出。成功后 manifest 记录实际校验的 split 的 SHA-256、记录数和四类计数。

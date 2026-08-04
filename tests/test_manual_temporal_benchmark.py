@@ -125,6 +125,14 @@ def test_sufficient_question_requires_reviewed_evidence_span():
         validate_question(row)
 
 
+def test_sufficient_question_requires_source_years():
+    row = valid_question()
+    row["expected_source_years"] = []
+
+    with pytest.raises(ValueError, match="SUFFICIENT.*expected_source_years"):
+        validate_question(row)
+
+
 def test_insufficient_question_has_no_gold_claims_or_evidence():
     row = valid_question(question_type="out_of_scope", temporal_intent="CURRENT")
     row.update(
@@ -138,6 +146,57 @@ def test_insufficient_question_has_no_gold_claims_or_evidence():
 
     row["expected_claim_ids"] = ["C2021"]
     with pytest.raises(ValueError, match="INSUFFICIENT.*expected_claim_ids"):
+        validate_question(row)
+
+
+def test_out_of_scope_and_insufficient_are_equivalent_semantics():
+    out_of_scope = valid_question(
+        question_type="out_of_scope", temporal_intent="CURRENT"
+    )
+    with pytest.raises(ValueError, match="out_of_scope.*INSUFFICIENT"):
+        validate_question(out_of_scope)
+
+    in_scope = valid_question(
+        question_type="current_guideline", temporal_intent="CURRENT"
+    )
+    in_scope.update(
+        expected_kg_support="INSUFFICIENT",
+        expected_claim_ids=[],
+        expected_lineage_id=None,
+        expected_source_years=[],
+        evidence_spans=[],
+    )
+    with pytest.raises(ValueError, match="INSUFFICIENT.*out_of_scope"):
+        validate_question(in_scope)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("acceptable_claim_paths", {"current": [["C2025"]]}),
+        ("expected_temporal_statuses", {"C2025": "current"}),
+        (
+            "expected_versions",
+            {"C2025": {"source_year": 2025, "version": "KDIGO-2025"}},
+        ),
+        ("required_conditions", ["adult"]),
+        ("required_qualifiers", ["recommendation_grade"]),
+        ("expected_source_years", [2021]),
+        ("expected_lineage_id", "L1"),
+    ],
+)
+def test_insufficient_question_rejects_gold_bearing_collections(field, value):
+    row = valid_question(question_type="out_of_scope", temporal_intent="CURRENT")
+    row.update(
+        expected_kg_support="INSUFFICIENT",
+        expected_claim_ids=[],
+        expected_lineage_id=None,
+        expected_source_years=[],
+        evidence_spans=[],
+    )
+    row[field] = value
+
+    with pytest.raises(ValueError, match=rf"INSUFFICIENT.*{field}"):
         validate_question(row)
 
 
@@ -196,6 +255,86 @@ def test_optional_temporal_paths_status_versions_negatives_and_review_are_strict
     row["hard_negative_claim_ids"] = ["C2021"]
     with pytest.raises(ValueError, match="hard_negative_claim_ids.*gold"):
         validate_question(row)
+
+
+def test_expected_version_year_must_match_gold_and_evidence_year():
+    row = valid_question()
+    row["expected_versions"] = {
+        "C2021": {"source_year": 2025, "version": "KDIGO-2025"}
+    }
+
+    with pytest.raises(ValueError, match=r"expected_versions\.C2021\.source_year.*2021"):
+        validate_question(row)
+
+
+def test_expected_version_year_matches_claim_specific_evidence_when_available():
+    row = valid_question(question_type="evolution", temporal_intent="EVOLUTION")
+    row.update(
+        expected_claim_ids=["C2021", "C2025"],
+        expected_source_years=[2021, 2025],
+        expected_change_type="MODIFIED",
+        evidence_spans=[
+            {
+                "claim_id": "C2021",
+                "source_year": 2021,
+                "statement_id": "old",
+                "text": "Old recommendation",
+                "reviewed_by": "reviewer-1",
+            },
+            {
+                "claim_id": "C2025",
+                "source_year": 2025,
+                "statement_id": "new",
+                "text": "New recommendation",
+                "reviewed_by": "reviewer-1",
+            },
+        ],
+        expected_versions={
+            "C2021": {"source_year": 2025, "version": "wrong-version"}
+        },
+    )
+
+    with pytest.raises(ValueError, match=r"C2021.*claim evidence years.*2021"):
+        validate_question(row)
+
+
+def test_claim_specific_evidence_must_reference_a_gold_claim():
+    row = valid_question()
+    row["evidence_spans"][0]["claim_id"] = "UNKNOWN"
+
+    with pytest.raises(ValueError, match=r"evidence_spans\[0\]\.claim_id.*gold claim"):
+        validate_question(row)
+
+
+def test_review_status_controls_adjudicator_presence_and_independence():
+    agreed = valid_question()
+    agreed["annotators"] = {
+        "author_id": "author-1",
+        "reviewer_id": "reviewer-1",
+        "review_status": "AGREED",
+        "adjudicator_id": "adjudicator-1",
+    }
+    with pytest.raises(ValueError, match="AGREED.*adjudicator_id"):
+        validate_question(agreed)
+
+    adjudicated = valid_question()
+    adjudicated["annotators"] = {
+        "author_id": "author-1",
+        "reviewer_id": "reviewer-1",
+        "review_status": "ADJUDICATED",
+        "adjudicator_id": "reviewer-1",
+    }
+    with pytest.raises(ValueError, match="adjudicator_id must be independent"):
+        validate_question(adjudicated)
+
+    missing_adjudicator = valid_question()
+    missing_adjudicator["annotators"] = {
+        "author_id": "author-1",
+        "reviewer_id": "reviewer-1",
+        "review_status": "ADJUDICATED",
+    }
+    with pytest.raises(ValueError, match="annotators.adjudicator_id must be non-empty"):
+        validate_question(missing_adjudicator)
 
 
 def test_optional_metrics_must_be_finite_and_unit_interval():
@@ -333,6 +472,20 @@ def test_build_manifest_writes_hashes_and_four_category_counts(tmp_path):
     assert json.loads(output_path.read_text(encoding="utf-8")) == manifest
 
 
+def test_build_manifest_can_explicitly_validate_development_only(tmp_path):
+    development_path = tmp_path / "development.jsonl"
+    development_path.write_text(json.dumps(valid_question()) + "\n", encoding="utf-8")
+
+    manifest = build_manifest(
+        development_path,
+        None,
+        expected_development=1,
+        expected_test=0,
+    )
+
+    assert list(manifest["splits"]) == ["development"]
+
+
 def test_cli_returns_nonzero_and_line_specific_error(tmp_path):
     development_path = tmp_path / "development.jsonl"
     test_path = tmp_path / "test.jsonl"
@@ -362,3 +515,68 @@ def test_cli_returns_nonzero_and_line_specific_error(tmp_path):
 
     assert completed.returncode == 1
     assert "development.jsonl:1: temporal_intent" in completed.stderr
+
+
+@pytest.mark.parametrize("manifest_flag", ["--manifest", "--manifest-out"])
+def test_cli_skip_test_validates_development_and_accepts_manifest_alias(
+    tmp_path, manifest_flag
+):
+    development_path = tmp_path / "development.jsonl"
+    manifest_path = tmp_path / "manifest.json"
+    development_path.write_text(json.dumps(valid_question()) + "\n", encoding="utf-8")
+    script = Path("scripts/validate_manual_temporal_benchmark.py")
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--development",
+            str(development_path),
+            "--skip-test",
+            "--expected-development",
+            "1",
+            manifest_flag,
+            str(manifest_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert list(manifest["splits"]) == ["development"]
+
+
+def test_cli_requires_exactly_one_test_mode(tmp_path):
+    development_path = tmp_path / "development.jsonl"
+    test_path = tmp_path / "test.jsonl"
+    development_path.write_text(json.dumps(valid_question()) + "\n", encoding="utf-8")
+    test_path.write_text("", encoding="utf-8")
+    script = Path("scripts/validate_manual_temporal_benchmark.py")
+
+    missing = subprocess.run(
+        [sys.executable, str(script), "--development", str(development_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    contradictory = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--development",
+            str(development_path),
+            "--test",
+            str(test_path),
+            "--skip-test",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert missing.returncode != 0
+    assert "one of the arguments --test --skip-test is required" in missing.stderr
+    assert contradictory.returncode != 0
+    assert "not allowed with argument" in contradictory.stderr
