@@ -48,7 +48,7 @@ def test_population_conflict_is_conflicting():
     assert decision.route == "only_llm"
 
 
-def test_mcq_requires_support_margin_and_coverage():
+def test_mcq_requires_support_discrimination_confidence_and_coverage():
     decision = evaluate_evidence_gate(
         [_complete_packet()],
         option_support_scores={"A": 0.4, "B": 0.1, "C": 0.0, "D": 0.0},
@@ -56,6 +56,22 @@ def test_mcq_requires_support_margin_and_coverage():
         thresholds=GateThresholds(
             min_option_support=0.2,
             min_discrimination=0.2,
+            min_coverage=0.75,
+        ),
+    )
+
+    assert decision.status == "SUFFICIENT"
+    assert decision.route == "kg_llm"
+
+
+def test_raw_support_margin_does_not_use_normalized_discrimination_threshold():
+    decision = evaluate_evidence_gate(
+        [_complete_packet()],
+        option_support_scores={"A": 0.10, "B": 0.05},
+        discrimination={"confidence": 0.5},
+        thresholds=GateThresholds(
+            min_option_support=0.05,
+            min_discrimination=0.10,
             min_coverage=0.75,
         ),
     )

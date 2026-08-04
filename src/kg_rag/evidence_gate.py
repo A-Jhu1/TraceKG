@@ -175,9 +175,6 @@ def evaluate_evidence_gate(
         (sanitize_option_support_score(value) for value in scores.values()), reverse=True
     )
     top_support = ordered_support[0] if ordered_support else 0.0
-    support_margin = (
-        top_support - ordered_support[1] if len(ordered_support) >= 2 else 0.0
-    )
     confidence = _safe_unit_interval((discrimination or {}).get("confidence"))
     is_mcq = option_support_scores is not None
     failures: list[str] = []
@@ -187,8 +184,6 @@ def evaluate_evidence_gate(
         failures.append("fewer than two option support scores")
     if is_mcq and top_support < thresholds.min_option_support:
         failures.append("option support below threshold")
-    if is_mcq and len(ordered_support) >= 2 and support_margin < thresholds.min_discrimination:
-        failures.append("option support margin below threshold")
     if is_mcq and confidence < thresholds.min_discrimination:
         failures.append("option discrimination below threshold")
     if failures:
