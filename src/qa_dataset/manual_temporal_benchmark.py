@@ -80,6 +80,10 @@ class _DuplicateJSONKeyError(ValueError):
     """Internal marker used to distinguish duplicate keys from schema errors."""
 
 
+class _InvalidJSONConstantError(ValueError):
+    """Internal marker for JavaScript constants forbidden by strict JSON."""
+
+
 def validate_question(row: Mapping[str, Any]) -> None:
     """Raise ``ValueError`` if one manual benchmark row violates the contract."""
     if not isinstance(row, Mapping):
@@ -279,8 +283,14 @@ def load_jsonl(path: str | Path) -> list[dict[str, Any]]:
         if not line.strip():
             continue
         try:
-            row = json.loads(line, object_pairs_hook=_reject_duplicate_json_keys)
+            row = json.loads(
+                line,
+                object_pairs_hook=_reject_duplicate_json_keys,
+                parse_constant=_reject_json_constant,
+            )
         except _DuplicateJSONKeyError as exc:
+            raise ValueError(f"{source}:{line_number}: {exc}") from exc
+        except _InvalidJSONConstantError as exc:
             raise ValueError(f"{source}:{line_number}: {exc}") from exc
         except json.JSONDecodeError as exc:
             raise ValueError(
@@ -757,6 +767,10 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
             raise _DuplicateJSONKeyError(f"duplicate JSON key {key!r}")
         result[key] = value
     return result
+
+
+def _reject_json_constant(token: str) -> Any:
+    raise _InvalidJSONConstantError(f"invalid JSON constant {token}")
 
 
 def _sha256(path: Path) -> str:

@@ -1,6 +1,7 @@
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -582,6 +583,39 @@ def test_load_jsonl_rejects_duplicate_keys_at_nested_depth(tmp_path):
 
     with pytest.raises(ValueError, match=r"duplicates\.jsonl:1: duplicate JSON key 'A'"):
         load_jsonl(path)
+
+
+@pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
+@pytest.mark.parametrize("nested", [False, True], ids=["top_level", "nested"])
+def test_load_jsonl_rejects_nonstandard_json_constants_anywhere(
+    tmp_path, constant, nested
+):
+    path = tmp_path / "nonstandard.jsonl"
+    payload = json.dumps(valid_question())
+    field = (
+        f'"unknown": {{"deep": [{constant}]}}'
+        if nested
+        else f'"unknown": {constant}'
+    )
+    payload = payload[:-1] + ", " + field + "}"
+    path.write_text(payload + "\n", encoding="utf-8")
+
+    with pytest.raises(
+        ValueError,
+        match=rf"nonstandard\.jsonl:1: invalid JSON constant {re.escape(constant)}",
+    ):
+        load_jsonl(path)
+
+
+def test_load_jsonl_preserves_valid_finite_numeric_json(tmp_path):
+    path = tmp_path / "finite.jsonl"
+    row = valid_question()
+    row["unknown"] = {"deep": [-150.0, 0, 1.25e-4]}
+    path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    loaded = load_jsonl(path)
+
+    assert loaded[0]["unknown"] == {"deep": [-150.0, 0, 1.25e-4]}
 
 
 def test_build_manifest_writes_hashes_and_four_category_counts(tmp_path):
