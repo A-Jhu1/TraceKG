@@ -25,6 +25,7 @@ from src.kg_rag.mcq_evaluator import (
     write_evaluation_outputs,
 )
 from src.kg_rag.raw_claim_bm25_retriever import RawClaimBM25RAGRetriever
+from src.kg_rag.rerank_config import RerankConfig
 from src.kg_rag.three_way_eval import (
     PersistentPromptCacheClient,
     combine_three_way_results,
@@ -32,6 +33,12 @@ from src.kg_rag.three_way_eval import (
     load_manifest_evaluation_rows,
     summarize_three_way,
 )
+
+
+def legacy_three_way_rerank_config() -> RerankConfig:
+    """Freeze this baseline command to the pre-improvement RRF-only behavior."""
+
+    return RerankConfig.rrf_only()
 
 
 def main() -> None:
@@ -73,6 +80,22 @@ def main() -> None:
         "--cache-file",
         default=None,
         help="Persistent prompt cache. Defaults to <out-dir>/llm_prompt_cache.jsonl.",
+    )
+    parser.add_argument(
+        "--rerank-config",
+        default=None,
+        help=(
+            "Reserved config provenance path; default behavior remains the legacy "
+            "three-way evaluation and does not enable evidence-aware reranking."
+        ),
+    )
+    parser.add_argument(
+        "--gate-config",
+        default=None,
+        help=(
+            "Reserved config provenance path; default behavior remains the legacy "
+            "three-way evaluation and does not enable gate fallback."
+        ),
     )
     parser.add_argument("--env", default=".env")
     parser.add_argument("--neo4j-http-url", default=None)
@@ -178,6 +201,9 @@ def main() -> None:
         neo4j_user=args.neo4j_user,
         neo4j_password=args.neo4j_password,
     )
+    # HybridKGRAGRetriever now defaults to the improved reranker.  Keep the
+    # historical three-way command pinned to the verified RRF-only baseline.
+    kg_retriever.rerank_config = legacy_three_way_rerank_config()
     kg_result = evaluate_questions_parallel(
         questions,
         evaluate_one=lambda question: evaluate_mcq_questions(
@@ -228,6 +254,10 @@ def main() -> None:
         "kg_dir": str(kg_dir),
         "prompt_cache": str(cache_path),
         "prompt_cache_stats": llm_client.stats,
+        "rerank_config_argument": args.rerank_config,
+        "gate_config_argument": args.gate_config,
+        "enhancement_configs_applied": False,
+        "kg_rerank_mode": "RRF_ONLY_LEGACY_BASELINE",
     }
     (out_dir / "three_way_summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
