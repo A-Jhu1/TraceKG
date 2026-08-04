@@ -1,0 +1,47 @@
+{
+  "package_status": "PENDING_HUMAN_REVIEW",
+  "final_benchmark": false,
+  "weights_frozen": false,
+  "source_draft": "../drafts/development_40_llm_draft.jsonl",
+  "source_draft_sha256": "389ab0128d7514e2cfe7590f92df51fe6c459c87a49887b0e10f8548107a3d29",
+  "development_records": 40,
+  "test_template_slots": 120,
+  "unresolved_question_ids": [
+    "DEV_036",
+    "DEV_037",
+    "DEV_038",
+    "DEV_039",
+    "DEV_040"
+  ],
+  "high_risk_question_ids": [
+    "DEV_003",
+    "DEV_015",
+    "DEV_031",
+    "DEV_032",
+    "DEV_033",
+    "DEV_034",
+    "DEV_035"
+  ],
+  "files": {
+    "人工审核说明.md": {
+      "sha256": "99a5ff01250550da7adad8eb5918df3b6a9e3bae35a34c9142e84f518033055e",
+      "status": "REFERENCE_OR_EMPTY_TEMPLATE"
+    },
+    "development_40_人工审核表.csv": {
+      "sha256": "a84c669fdb0dd040bc40fe090b8af6b51b485648e3fd044d875c54a665f9e9da",
+      "status": "PENDING_HUMAN_REVIEW"
+    },
+    "development_40_人工审核表.md": {
+      "sha256": "f30af5ad220caeaf1acc796569aa2d9ff930f2378844ef07d8e93d69121efb5e",
+      "status": "PENDING_HUMAN_REVIEW"
+    },
+    "2025_Claim扩充审核清单.md": {
+      "sha256": "e9a717642d523a300643d6c0ff7beab0efc62284fe22961240f871691ddf47bc",
+      "status": "REFERENCE_OR_EMPTY_TEMPLATE"
+    },
+    "test_120_人工审核模板.csv": {
+      "sha256": "8de8726f52da87532535ee916df393c222c997589743e3d1eb6464f78a02c1ed",
+      "status": "REFERENCE_OR_EMPTY_TEMPLATE"
+    }
+  }
+}
