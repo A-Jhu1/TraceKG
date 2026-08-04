@@ -1,0 +1,31 @@
+{
+  "constraints": {
+    "min_correction_retention": 0.8,
+    "min_harm_detection": 0.3,
+    "min_kg_coverage": 0.5
+  },
+  "input": {
+    "path": "outputs\\RAG\\eval\\three_way_20260731\\three_way_results.jsonl",
+    "row_count": 433,
+    "sha256": "257cc9974978d59393009abc9cc3924b4daee150efa4e6b9428e6a7b3750b306"
+  },
+  "metrics": {
+    "accuracy": 0.7759815242494227,
+    "correct": 336,
+    "correction_retention": 0.9230769230769231,
+    "harm_detection": 0.4827586206896552,
+    "kg_corrections_retained": 36,
+    "kg_corrections_total": 39,
+    "kg_coverage": 0.6789838337182448,
+    "kg_harms_detected": 14,
+    "kg_harms_total": 29,
+    "kg_used": 294,
+    "total": 433
+  },
+  "schema_version": 1,
+  "thresholds": {
+    "min_coverage": 0.0,
+    "min_discrimination": 0.0,
+    "min_option_support": 0.2
+  }
+}
