@@ -26,18 +26,20 @@
 
 时间意图必须和运行时代码一致，只能取 `CURRENT`、`HISTORICAL`、`EVOLUTION`。旧写法 `HISTORY` 已废弃，校验器会明确拒绝。`historical_snapshot` 对应 `HISTORICAL`，`evolution` 对应 `EVOLUTION`，其余类型对应 `CURRENT`。
 
+所有标识符（题号、lineage、Claim ID、annotator ID 和 `reviewed_by`）必须事先写成严格 NFKC、去 Unicode format/Cf、无首尾空白的形式。校验器不会静默改写 ID，而会拒绝非规范记录，防止全角字符或零宽字符绕过去重与防泄漏检查。
+
 `SUFFICIENT` 题必须有至少一个真实 Claim ID、lineage、source year、非空 rationale，并提供人工核验的 evidence span。每个 span 至少包含 `source_year`、`statement_id`、原文 `text` 和 `reviewed_by`，且覆盖全部 `expected_source_years`。`out_of_scope` 与 `expected_kg_support=INSUFFICIENT` 严格等价；这类题的 Claim、lineage、source year、evidence、条件/限定词、可接受路径、时间状态和版本预期都必须为空。`EVOLUTION` 题必须提供严格递增的两个年份，并将 `expected_change_type` 设为 `ADDED`、`REMOVED`、`STRENGTHENED`、`WEAKENED`、`MODIFIED` 或 `UNCHANGED`；其他题的该字段必须为 `null`。
 
 ## 可选的严格审计字段
 
 存在下列字段时，校验器会检查完整结构和交叉一致性：
 
-- `acceptable_claim_paths`：按 `historical`、`current`、`evolution` 分类的可接受 Claim ID 路径；演化路径至少含旧、新两个 Claim；
+- `acceptable_claim_paths`：按 `historical`、`current`、`evolution` 分类的可接受 Claim ID 路径；一条路径不得同时出现在多个类别。`current` 和 `evolution` 路径都按旧→新排列；若提供了相邻 Claim 的版本年，年份必须严格递增。`current` 终点如果标注状态，只能为 `current`、`retained` 或 `updated`；`evolution` 的旧侧 Claim 不得标为 `current`。可选信息缺失时不作推断；
 - `expected_temporal_statuses`：Claim ID 到 KG `ValidStatus` 的映射；
 - `expected_versions`：Claim ID 到 `{source_year, version}` 的映射；年份必须属于 `expected_source_years`，若 evidence span 带有对应 `claim_id`，两者年份也必须一致；
 - `hard_negative_claim_ids`：真实但不应命中的版本、条件或极性干扰 Claim，必须与 gold/可接受路径互斥；
 - `provenance`：至少记录 `source_guideline` 与 `source_path`；
-- `annotators`：记录 `author_id`、独立的 `reviewer_id`、`review_status`；`AGREED` 不得携带 `adjudicator_id`，`ADJUDICATED` 必须提供与前两者都不同的仲裁者；
+- `annotators`：`SUFFICIENT` 题必须记录 `author_id`、独立的 `reviewer_id`、`review_status`；`AGREED` 不得携带 `adjudicator_id`，且每个 evidence span 的 `reviewed_by` 必须是 `reviewer_id`。`ADJUDICATED` 必须提供与前两者都不同的仲裁者，`reviewed_by` 可为 reviewer 或 adjudicator，但绝不能是 author；
 - `metrics`：人工置信度等 `[0, 1]` 有限数；拒绝 NaN、Infinity、布尔值和越界值。
 
 示例：
@@ -74,4 +76,4 @@ python scripts/validate_manual_temporal_benchmark.py `
 
 `--test` 与 `--skip-test` 必须且只能选一个。`--manifest-out` 保留为 `--manifest` 的向后兼容别名。
 
-无效 JSON 或记录会输出确定性的 `文件:行号:字段错误` 并以非零状态退出。成功后 manifest 记录实际校验的 split 的 SHA-256、记录数和四类计数。
+无效 JSON 或记录会输出确定性的 `文件:行号:字段错误` 并以非零状态退出；任意嵌套深度的重复 JSON key 也会被拒绝。manifest 的 `file` 始终记录相对 manifest 所在目录的 POSIX 路径，不受调用者使用相对或绝对路径的影响。校验器会拒绝 manifest 与输入文件的直接、硬链接或 junction 别名碰撞，并通过同目录临时文件、flush/fsync 和原子 replace 写入；写入失败不会改动原 manifest 或输入。

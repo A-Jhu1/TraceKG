@@ -5,10 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
+import tempfile
 import unicodedata
 from pathlib import Path
 from typing import Any, Mapping, Sequence
+
+from src.kg.schema import ValidStatus
 
 
 QUESTION_TYPES = {
@@ -29,15 +33,7 @@ CHANGE_TYPES = {
 }
 SUPPORT_STATUSES = {"SUFFICIENT", "INSUFFICIENT"}
 SPLITS = {"development", "test"}
-VALID_STATUSES = {
-    "current",
-    "retained",
-    "historical_support",
-    "updated",
-    "superseded",
-    "not_reaffirmed",
-    "contradicted",
-}
+VALID_STATUSES = {status.value for status in ValidStatus}
 PATH_KINDS = {"historical", "current", "evolution"}
 REVIEW_STATUSES = {"AGREED", "ADJUDICATED"}
 CATEGORY_KEYS = (
@@ -80,6 +76,10 @@ REQUIRED_FIELDS = (
 )
 
 
+class _DuplicateJSONKeyError(ValueError):
+    """Internal marker used to distinguish duplicate keys from schema errors."""
+
+
 def validate_question(row: Mapping[str, Any]) -> None:
     """Raise ``ValueError`` if one manual benchmark row violates the contract."""
     if not isinstance(row, Mapping):
@@ -88,7 +88,7 @@ def validate_question(row: Mapping[str, Any]) -> None:
     if missing:
         raise ValueError(f"missing required field: {missing[0]}")
 
-    _nonempty_string(row["question_id"], "question_id")
+    _canonical_identifier(row["question_id"], "question_id")
     _nonempty_string(row["question"], "question")
     _validate_options(row["options"])
     answer = _nonempty_string(row["correct_answer"], "correct_answer")
@@ -112,14 +112,14 @@ def validate_question(row: Mapping[str, Any]) -> None:
             f"{expected_intent!r}, found {temporal_intent!r}"
         )
 
-    claim_ids = _string_list(row["expected_claim_ids"], "expected_claim_ids")
+    claim_ids = _identifier_list(row["expected_claim_ids"], "expected_claim_ids")
     source_years = _year_list(row["expected_source_years"], "expected_source_years")
     support = _enum(
         row["expected_kg_support"], SUPPORT_STATUSES, "expected_kg_support"
     )
     lineage = row["expected_lineage_id"]
     if lineage is not None:
-        _nonempty_string(lineage, "expected_lineage_id")
+        lineage = _canonical_identifier(lineage, "expected_lineage_id")
     required_conditions = _string_list(
         row["required_conditions"], "required_conditions"
     )
@@ -143,6 +143,7 @@ def validate_question(row: Mapping[str, Any]) -> None:
     elif change_type is not None:
         raise ValueError("expected_change_type must be null outside EVOLUTION items")
 
+    evidence_reviewers: list[str] = []
     if support == "SUFFICIENT":
         if not claim_ids:
             raise ValueError("SUFFICIENT items require expected_claim_ids")
@@ -150,7 +151,9 @@ def validate_question(row: Mapping[str, Any]) -> None:
             raise ValueError("SUFFICIENT items require expected_source_years")
         if lineage is None:
             raise ValueError("SUFFICIENT items require expected_lineage_id")
-        _validate_evidence_spans(row["evidence_spans"], source_years, claim_ids)
+        evidence_reviewers = _validate_evidence_spans(
+            row["evidence_spans"], source_years, claim_ids
+        )
     else:
         if claim_ids:
             raise ValueError("INSUFFICIENT items require expected_claim_ids=[]")
@@ -171,17 +174,21 @@ def validate_question(row: Mapping[str, Any]) -> None:
                 raise ValueError(f"INSUFFICIENT items require empty {field}")
 
     _enum(row["split"], SPLITS, "split")
+    paths = _validate_acceptable_paths(row.get("acceptable_claim_paths"))
     referenced_claims = set(claim_ids)
-    referenced_claims.update(_validate_acceptable_paths(row.get("acceptable_claim_paths")))
-    _validate_statuses(row.get("expected_temporal_statuses"), referenced_claims)
-    _validate_versions(
+    referenced_claims.update(_path_claims(paths))
+    statuses = _validate_statuses(
+        row.get("expected_temporal_statuses"), referenced_claims
+    )
+    versions = _validate_versions(
         row.get("expected_versions"),
         referenced_claims,
         expected_years=set(source_years),
         evidence_spans=row["evidence_spans"],
     )
+    _validate_path_semantics(paths, statuses=statuses, versions=versions)
     hard_negatives = set(
-        _string_list(
+        _identifier_list(
             row.get("hard_negative_claim_ids", []), "hard_negative_claim_ids"
         )
     )
@@ -192,7 +199,11 @@ def validate_question(row: Mapping[str, Any]) -> None:
             + ", ".join(sorted(overlap))
         )
     _validate_provenance(row.get("provenance"))
-    _validate_annotators(row.get("annotators"))
+    annotators = _validate_annotators(row.get("annotators"))
+    if support == "SUFFICIENT" and annotators is None:
+        raise ValueError("SUFFICIENT items require declared annotators")
+    if annotators is not None:
+        _validate_evidence_reviewers(evidence_reviewers, annotators)
     _validate_metrics(row.get("metrics"))
 
 
@@ -268,7 +279,9 @@ def load_jsonl(path: str | Path) -> list[dict[str, Any]]:
         if not line.strip():
             continue
         try:
-            row = json.loads(line)
+            row = json.loads(line, object_pairs_hook=_reject_duplicate_json_keys)
+        except _DuplicateJSONKeyError as exc:
+            raise ValueError(f"{source}:{line_number}: {exc}") from exc
         except json.JSONDecodeError as exc:
             raise ValueError(
                 f"{source}:{line_number}: invalid JSON: {exc.msg}"
@@ -291,8 +304,18 @@ def build_manifest(
 ) -> dict[str, Any]:
     """Validate one or both JSONL splits and return a reproducibility manifest."""
     development_source = Path(development_path)
-    development = load_jsonl(development_source)
     test_source = Path(test_path) if test_path is not None else None
+    destination = Path(output_path) if output_path is not None else None
+    if destination is not None:
+        _reject_manifest_input_alias(
+            destination,
+            [
+                source
+                for source in (development_source, test_source)
+                if source is not None
+            ],
+        )
+    development = load_jsonl(development_source)
     test = load_jsonl(test_source) if test_source is not None else []
     validate_benchmark(
         development,
@@ -300,22 +323,24 @@ def build_manifest(
         expected_development=expected_development,
         expected_test=expected_test,
     )
+    manifest_parent = (
+        destination.parent.resolve() if destination is not None else Path.cwd().resolve()
+    )
     splits = {
-        "development": _split_manifest(development_source, development),
+        "development": _split_manifest(
+            development_source, development, manifest_parent=manifest_parent
+        ),
     }
     if test_source is not None:
-        splits["test"] = _split_manifest(test_source, test)
+        splits["test"] = _split_manifest(
+            test_source, test, manifest_parent=manifest_parent
+        )
     manifest = {
         "schema_version": "1.0",
         "splits": splits,
     }
-    if output_path is not None:
-        destination = Path(output_path)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-        )
+    if destination is not None:
+        _atomic_write_json(destination, manifest)
     return manifest
 
 
@@ -332,10 +357,11 @@ def _validate_evidence_spans(
     value: Any,
     expected_years: Sequence[int],
     expected_claim_ids: Sequence[str],
-) -> None:
+) -> list[str]:
     if not isinstance(value, list) or not value:
         raise ValueError("SUFFICIENT items require reviewed evidence_spans")
     span_years: set[int] = set()
+    reviewers: list[str] = []
     for index, span in enumerate(value):
         prefix = f"evidence_spans[{index}]"
         if not isinstance(span, Mapping):
@@ -344,9 +370,11 @@ def _validate_evidence_spans(
         span_years.add(year)
         _nonempty_string(span.get("statement_id"), f"{prefix}.statement_id")
         _nonempty_string(span.get("text"), f"{prefix}.text")
-        _nonempty_string(span.get("reviewed_by"), f"{prefix}.reviewed_by")
+        reviewers.append(
+            _canonical_identifier(span.get("reviewed_by"), f"{prefix}.reviewed_by")
+        )
         if "claim_id" in span:
-            claim_id = _nonempty_string(span["claim_id"], f"{prefix}.claim_id")
+            claim_id = _canonical_identifier(span["claim_id"], f"{prefix}.claim_id")
             if claim_id not in expected_claim_ids:
                 raise ValueError(f"{prefix}.claim_id must reference a gold claim")
     missing_years = set(expected_years) - span_years
@@ -355,11 +383,14 @@ def _validate_evidence_spans(
             "evidence_spans do not cover expected_source_years: "
             + ", ".join(str(year) for year in sorted(missing_years))
         )
+    return reviewers
 
 
-def _validate_acceptable_paths(value: Any) -> set[str]:
+def _validate_acceptable_paths(
+    value: Any,
+) -> dict[str, list[tuple[str, ...]]]:
     if value is None:
-        return set()
+        return {}
     if not isinstance(value, Mapping):
         raise ValueError("acceptable_claim_paths must be an object")
     unknown = set(value) - PATH_KINDS
@@ -368,36 +399,49 @@ def _validate_acceptable_paths(value: Any) -> set[str]:
             "acceptable_claim_paths has unsupported keys: "
             + ", ".join(sorted(str(item) for item in unknown))
         )
-    claims: set[str] = set()
+    normalized: dict[str, list[tuple[str, ...]]] = {}
+    globally_seen: dict[tuple[str, ...], str] = {}
     for kind, paths in value.items():
         if not isinstance(paths, list):
             raise ValueError(f"acceptable_claim_paths.{kind} must be a list")
-        seen: set[tuple[str, ...]] = set()
+        normalized[kind] = []
         for index, path in enumerate(paths):
             field = f"acceptable_claim_paths.{kind}[{index}]"
-            claim_path = _string_list(path, field, require_nonempty=True)
+            claim_path = _identifier_list(path, field, require_nonempty=True)
             if kind == "evolution" and len(claim_path) < 2:
                 raise ValueError(f"{field} must contain at least two claim IDs")
             path_key = tuple(claim_path)
-            if path_key in seen:
-                raise ValueError(f"{field} duplicates an earlier path")
-            seen.add(path_key)
-            claims.update(claim_path)
-    return claims
+            previous_kind = globally_seen.get(path_key)
+            if previous_kind is not None:
+                if previous_kind == kind:
+                    raise ValueError(f"{field} duplicates an earlier path")
+                raise ValueError(
+                    f"identical path {path_key!r} appears under multiple kinds: "
+                    f"{previous_kind!r} and {kind!r}"
+                )
+            globally_seen[path_key] = kind
+            normalized[kind].append(path_key)
+    return normalized
 
 
-def _validate_statuses(value: Any, referenced_claims: set[str]) -> None:
+def _validate_statuses(value: Any, referenced_claims: set[str]) -> dict[str, str]:
     if value is None:
-        return
+        return {}
     if not isinstance(value, Mapping):
         raise ValueError("expected_temporal_statuses must be an object")
+    normalized: dict[str, str] = {}
     for claim_id, status in value.items():
-        claim = _nonempty_string(claim_id, "expected_temporal_statuses claim ID")
+        claim = _canonical_identifier(
+            claim_id, "expected_temporal_statuses claim ID"
+        )
         if claim not in referenced_claims:
             raise ValueError(
                 f"expected_temporal_statuses references unknown claim {claim!r}"
             )
-        _enum(status, VALID_STATUSES, f"expected_temporal_statuses.{claim}")
+        normalized[claim] = _enum(
+            status, VALID_STATUSES, f"expected_temporal_statuses.{claim}"
+        )
+    return normalized
 
 
 def _validate_versions(
@@ -406,13 +450,14 @@ def _validate_versions(
     *,
     expected_years: set[int],
     evidence_spans: Any,
-) -> None:
+) -> dict[str, dict[str, Any]]:
     if value is None:
-        return
+        return {}
     if not isinstance(value, Mapping):
         raise ValueError("expected_versions must be an object")
+    normalized: dict[str, dict[str, Any]] = {}
     for claim_id, version in value.items():
-        claim = _nonempty_string(claim_id, "expected_versions claim ID")
+        claim = _canonical_identifier(claim_id, "expected_versions claim ID")
         if claim not in referenced_claims:
             raise ValueError(f"expected_versions references unknown claim {claim!r}")
         if not isinstance(version, Mapping):
@@ -438,7 +483,11 @@ def _validate_versions(
                 f"{field} for {claim} must agree with claim evidence years "
                 f"{sorted(matching_span_years)!r}"
             )
-        _nonempty_string(version["version"], f"expected_versions.{claim}.version")
+        version_name = _nonempty_string(
+            version["version"], f"expected_versions.{claim}.version"
+        )
+        normalized[claim] = {"source_year": source_year, "version": version_name}
+    return normalized
 
 
 def _validate_provenance(value: Any) -> None:
@@ -453,23 +502,33 @@ def _validate_provenance(value: Any) -> None:
             _nonempty_string(field_value, f"provenance.{field}")
 
 
-def _validate_annotators(value: Any) -> None:
+def _validate_annotators(value: Any) -> dict[str, str | None] | None:
     if value is None:
-        return
+        return None
     if not isinstance(value, Mapping):
         raise ValueError("annotators must be an object")
-    author = _nonempty_string(value.get("author_id"), "annotators.author_id")
-    reviewer = _nonempty_string(value.get("reviewer_id"), "annotators.reviewer_id")
+    author = _canonical_identifier(value.get("author_id"), "annotators.author_id")
+    reviewer = _canonical_identifier(
+        value.get("reviewer_id"), "annotators.reviewer_id"
+    )
     if author == reviewer:
         raise ValueError("annotators.author_id and reviewer_id must be independent")
     status = _enum(value.get("review_status"), REVIEW_STATUSES, "annotators.review_status")
     adjudicator = value.get("adjudicator_id")
     if status == "ADJUDICATED":
-        adjudicator = _nonempty_string(adjudicator, "annotators.adjudicator_id")
+        adjudicator = _canonical_identifier(
+            adjudicator, "annotators.adjudicator_id"
+        )
         if adjudicator in {author, reviewer}:
             raise ValueError("annotators.adjudicator_id must be independent")
     elif adjudicator is not None:
         raise ValueError("AGREED review must not include adjudicator_id")
+    return {
+        "author_id": author,
+        "reviewer_id": reviewer,
+        "adjudicator_id": adjudicator,
+        "review_status": status,
+    }
 
 
 def _validate_metrics(value: Any) -> None:
@@ -485,10 +544,92 @@ def _validate_metrics(value: Any) -> None:
             raise ValueError(f"{field} must be a finite number in [0, 1]")
 
 
+def _validate_evidence_reviewers(
+    reviewed_by_values: Sequence[str], annotators: Mapping[str, str | None]
+) -> None:
+    author = str(annotators["author_id"])
+    reviewer = str(annotators["reviewer_id"])
+    adjudicator = annotators.get("adjudicator_id")
+    status = annotators["review_status"]
+    for index, reviewed_by in enumerate(reviewed_by_values):
+        field = f"evidence_spans[{index}].reviewed_by"
+        if reviewed_by == author:
+            raise ValueError(f"{field} must never equal annotators.author_id")
+        if status == "AGREED" and reviewed_by != reviewer:
+            raise ValueError(f"{field} must equal annotators.reviewer_id for AGREED")
+        if status == "ADJUDICATED" and reviewed_by not in {reviewer, adjudicator}:
+            raise ValueError(
+                f"{field} must equal reviewer_id or adjudicator_id for ADJUDICATED"
+            )
+
+
+def _validate_path_semantics(
+    paths: Mapping[str, Sequence[tuple[str, ...]]],
+    *,
+    statuses: Mapping[str, str],
+    versions: Mapping[str, Mapping[str, Any]],
+) -> None:
+    usable_current_statuses = {
+        ValidStatus.CURRENT.value,
+        ValidStatus.RETAINED.value,
+        ValidStatus.UPDATED.value,
+    }
+    for path in paths.get("current", []):
+        terminal = path[-1]
+        terminal_status = statuses.get(terminal)
+        if terminal_status is not None and terminal_status not in usable_current_statuses:
+            raise ValueError(
+                f"current path terminal {terminal!r} must have a usable/current status"
+            )
+        _validate_increasing_version_path(path, "current", versions)
+    for path in paths.get("evolution", []):
+        _validate_increasing_version_path(path, "evolution", versions)
+        for old_claim in path[:-1]:
+            if statuses.get(old_claim) == ValidStatus.CURRENT.value:
+                raise ValueError(
+                    f"evolution path old side {old_claim!r} must not be current"
+                )
+
+
+def _validate_increasing_version_path(
+    path: Sequence[str],
+    kind: str,
+    versions: Mapping[str, Mapping[str, Any]],
+) -> None:
+    for old_claim, new_claim in zip(path, path[1:]):
+        old_version = versions.get(old_claim)
+        new_version = versions.get(new_claim)
+        if old_version is None or new_version is None:
+            continue
+        old_year = int(old_version["source_year"])
+        new_year = int(new_version["source_year"])
+        if old_year >= new_year:
+            raise ValueError(
+                f"{kind} path version years must strictly increase old-to-new: "
+                f"{old_claim}({old_year}) -> {new_claim}({new_year})"
+            )
+
+
 def _string_list(value: Any, field: str, *, require_nonempty: bool = False) -> list[str]:
     if not isinstance(value, list):
         raise ValueError(f"{field} must be a list")
     result = [_nonempty_string(item, f"{field}[{index}]") for index, item in enumerate(value)]
+    if require_nonempty and not result:
+        raise ValueError(f"{field} must be non-empty")
+    if len(result) != len(set(result)):
+        raise ValueError(f"{field} contains duplicate values")
+    return result
+
+
+def _identifier_list(
+    value: Any, field: str, *, require_nonempty: bool = False
+) -> list[str]:
+    if not isinstance(value, list):
+        raise ValueError(f"{field} must be a list")
+    result = [
+        _canonical_identifier(item, f"{field}[{index}]")
+        for index, item in enumerate(value)
+    ]
     if require_nonempty and not result:
         raise ValueError(f"{field} must be non-empty")
     if len(result) != len(set(result)):
@@ -523,6 +664,24 @@ def _nonempty_string(value: Any, field: str) -> str:
     return value.strip()
 
 
+def _canonical_identifier(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field} must be non-empty")
+    canonical = unicodedata.normalize("NFKC", value)
+    canonical = "".join(
+        character
+        for character in canonical
+        if unicodedata.category(character) != "Cf"
+    ).strip()
+    if not canonical:
+        raise ValueError(f"{field} must be non-empty after canonicalization")
+    if value != canonical:
+        raise ValueError(
+            f"{field} must already use canonical NFKC/Cf-free identifier form"
+        )
+    return canonical
+
+
 def _validate_expected_count(value: Any, field: str) -> None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"{field} must be a non-negative integer")
@@ -540,33 +699,64 @@ def _reject_duplicates(values: Sequence[str], label: str) -> None:
 
 
 def _normalize_question(value: str) -> str:
-    normalized = unicodedata.normalize("NFKC", value).casefold().strip()
+    normalized = unicodedata.normalize("NFKC", value)
+    normalized = "".join(
+        character
+        for character in normalized
+        if unicodedata.category(character) != "Cf"
+    )
+    normalized = normalized.casefold().strip()
     return re.sub(r"\s+", " ", normalized)
 
 
 def _claims(rows: Sequence[Mapping[str, Any]]) -> set[str]:
     result: set[str] = set()
     for row in rows:
-        result.update(_string_list(row["expected_claim_ids"], "expected_claim_ids"))
-        result.update(_validate_acceptable_paths(row.get("acceptable_claim_paths")))
         result.update(
-            _string_list(
+            _identifier_list(row["expected_claim_ids"], "expected_claim_ids")
+        )
+        result.update(
+            _path_claims(_validate_acceptable_paths(row.get("acceptable_claim_paths")))
+        )
+        result.update(
+            _identifier_list(
                 row.get("hard_negative_claim_ids", []), "hard_negative_claim_ids"
             )
         )
         for field in ("expected_temporal_statuses", "expected_versions"):
             value = row.get(field)
             if isinstance(value, Mapping):
-                result.update(str(claim_id) for claim_id in value)
+                result.update(
+                    _canonical_identifier(claim_id, f"{field} claim ID")
+                    for claim_id in value
+                )
     return result
 
 
 def _lineages(rows: Sequence[Mapping[str, Any]]) -> set[str]:
     return {
-        str(row["expected_lineage_id"])
+        _canonical_identifier(row["expected_lineage_id"], "expected_lineage_id")
         for row in rows
         if row["expected_lineage_id"] is not None
     }
+
+
+def _path_claims(paths: Mapping[str, Sequence[Sequence[str]]]) -> set[str]:
+    return {
+        claim_id
+        for claim_paths in paths.values()
+        for path in claim_paths
+        for claim_id in path
+    }
+
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise _DuplicateJSONKeyError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
 
 
 def _sha256(path: Path) -> str:
@@ -577,14 +767,67 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _split_manifest(path: Path, rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+def _split_manifest(
+    path: Path,
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    manifest_parent: Path,
+) -> dict[str, Any]:
     counts = _category_counts(rows)
     return {
-        "file": path.as_posix(),
+        "file": _relative_portable_path(path, manifest_parent),
         "sha256": _sha256(path),
         "record_count": len(rows),
         "category_counts": counts,
     }
+
+
+def _relative_portable_path(path: Path, base: Path) -> str:
+    resolved = path.resolve()
+    try:
+        relative = os.path.relpath(resolved, base)
+    except ValueError:
+        return resolved.as_posix()
+    return Path(relative).as_posix()
+
+
+def _reject_manifest_input_alias(destination: Path, inputs: Sequence[Path]) -> None:
+    for source in inputs:
+        if _paths_alias(destination, source):
+            raise ValueError(
+                f"manifest output {destination} aliases benchmark input {source}"
+            )
+
+
+def _paths_alias(left: Path, right: Path) -> bool:
+    if left.resolve(strict=False) == right.resolve(strict=False):
+        return True
+    if left.exists() and right.exists():
+        try:
+            return os.path.samefile(left, right)
+        except OSError:
+            return False
+    return False
+
+
+def _atomic_write_json(destination: Path, value: Mapping[str, Any]) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{destination.name}.",
+        suffix=".tmp",
+        dir=destination.parent,
+    )
+    temporary_path = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            json.dump(value, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary_path, destination)
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
 
 
 def _category_counts(rows: Sequence[Mapping[str, Any]]) -> dict[str, int]:

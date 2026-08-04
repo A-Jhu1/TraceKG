@@ -1,12 +1,16 @@
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+import src.qa_dataset.manual_temporal_benchmark as benchmark_module
+from src.kg.schema import ValidStatus
 from src.qa_dataset.manual_temporal_benchmark import (
+    VALID_STATUSES,
     build_manifest,
     load_jsonl,
     validate_benchmark,
@@ -52,8 +56,39 @@ def valid_question(
                 "reviewed_by": "reviewer-1",
             }
         ],
+        "annotators": {
+            "author_id": "author-1",
+            "reviewer_id": "reviewer-1",
+            "review_status": "AGREED",
+        },
         "split": split,
     }
+
+
+def evolution_question() -> dict:
+    row = valid_question(question_type="evolution", temporal_intent="EVOLUTION")
+    row.update(
+        expected_claim_ids=["C2021", "C2025"],
+        expected_source_years=[2021, 2025],
+        expected_change_type="MODIFIED",
+        evidence_spans=[
+            {
+                "claim_id": "C2021",
+                "source_year": 2021,
+                "statement_id": "old",
+                "text": "Old recommendation",
+                "reviewed_by": "reviewer-1",
+            },
+            {
+                "claim_id": "C2025",
+                "source_year": 2025,
+                "statement_id": "new",
+                "text": "New recommendation",
+                "reviewed_by": "reviewer-1",
+            },
+        ],
+    )
+    return row
 
 
 def frozen_development_rows() -> list[dict]:
@@ -96,6 +131,45 @@ def test_temporal_intent_uses_runtime_historical_name():
 
     with pytest.raises(ValueError, match=r"temporal_intent.*HISTORY"):
         validate_question(stale)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("question_id", " DEV_001 ", "question_id.*canonical"),
+        ("expected_lineage_id", "Ｌ1", "expected_lineage_id.*canonical"),
+        ("expected_claim_ids", ["C\u200b2021"], "expected_claim_ids.*canonical"),
+        ("hard_negative_claim_ids", [" C2012"], "hard_negative_claim_ids.*canonical"),
+    ],
+)
+def test_identifiers_must_already_be_canonical(field, value, message):
+    row = valid_question()
+    row[field] = value
+
+    with pytest.raises(ValueError, match=message):
+        validate_question(row)
+
+
+def test_annotator_and_reviewer_ids_must_be_canonical():
+    row = valid_question()
+    row["evidence_spans"][0]["reviewed_by"] = "reviewer-1\u200b"
+
+    with pytest.raises(ValueError, match=r"reviewed_by.*canonical"):
+        validate_question(row)
+
+
+def test_zero_width_question_text_is_detected_as_duplicate():
+    development = [valid_question("DEV_001", "L1", "development")]
+    test = [valid_question("TEST_001", "L2", "test")]
+    test[0]["question"] = development[0]["question"].replace("KDIGO", "KD\u200bIGO")
+    test[0]["expected_claim_ids"] = ["C2025"]
+
+    with pytest.raises(ValueError, match="duplicate normalized question"):
+        validate_benchmark(development, test, expected_development=1, expected_test=1)
+
+
+def test_valid_statuses_follow_canonical_schema_enum():
+    assert VALID_STATUSES == {status.value for status in ValidStatus}
 
 
 @pytest.mark.parametrize(
@@ -337,6 +411,79 @@ def test_review_status_controls_adjudicator_presence_and_independence():
         validate_question(missing_adjudicator)
 
 
+def test_evidence_reviewers_must_match_declared_review_roles():
+    agreed = valid_question()
+    agreed["evidence_spans"][0]["reviewed_by"] = "someone-else"
+    with pytest.raises(ValueError, match="reviewed_by.*reviewer_id"):
+        validate_question(agreed)
+
+    authored = valid_question()
+    authored["evidence_spans"][0]["reviewed_by"] = "author-1"
+    with pytest.raises(ValueError, match="reviewed_by.*author_id"):
+        validate_question(authored)
+
+    adjudicated = valid_question()
+    adjudicated["annotators"] = {
+        "author_id": "author-1",
+        "reviewer_id": "reviewer-1",
+        "adjudicator_id": "adjudicator-1",
+        "review_status": "ADJUDICATED",
+    }
+    adjudicated["evidence_spans"][0]["reviewed_by"] = "adjudicator-1"
+    validate_question(adjudicated)
+
+
+def test_sufficient_evidence_requires_declared_annotators():
+    row = valid_question()
+    del row["annotators"]
+
+    with pytest.raises(ValueError, match="SUFFICIENT.*annotators"):
+        validate_question(row)
+
+
+def test_identical_claim_path_cannot_appear_under_multiple_kinds():
+    row = valid_question()
+    row["acceptable_claim_paths"] = {
+        "historical": [["C2021"]],
+        "current": [["C2021"]],
+    }
+
+    with pytest.raises(ValueError, match="identical path.*multiple kinds"):
+        validate_question(row)
+
+
+def test_evolution_path_rejects_new_to_old_version_direction():
+    row = evolution_question()
+    row.update(
+        acceptable_claim_paths={"evolution": [["C2025", "C2021"]]},
+        expected_versions={
+            "C2021": {"source_year": 2021, "version": "KDIGO-2021"},
+            "C2025": {"source_year": 2025, "version": "KDIGO-2025"},
+        },
+    )
+
+    with pytest.raises(ValueError, match="evolution path.*strictly increase"):
+        validate_question(row)
+
+
+def test_supplied_statuses_must_agree_with_path_endpoints():
+    current = valid_question()
+    current.update(
+        acceptable_claim_paths={"current": [["C2021"]]},
+        expected_temporal_statuses={"C2021": "superseded"},
+    )
+    with pytest.raises(ValueError, match="current path terminal.*usable"):
+        validate_question(current)
+
+    evolution = evolution_question()
+    evolution.update(
+        acceptable_claim_paths={"evolution": [["C2021", "C2025"]]},
+        expected_temporal_statuses={"C2021": "current", "C2025": "current"},
+    )
+    with pytest.raises(ValueError, match="evolution path old side.*current"):
+        validate_question(evolution)
+
+
 def test_optional_metrics_must_be_finite_and_unit_interval():
     for invalid in (math.nan, math.inf, -0.1, 1.1, True):
         row = valid_question()
@@ -424,6 +571,19 @@ def test_load_jsonl_reports_path_and_line_for_invalid_record(tmp_path):
         load_jsonl(path)
 
 
+def test_load_jsonl_rejects_duplicate_keys_at_nested_depth(tmp_path):
+    path = tmp_path / "duplicates.jsonl"
+    payload = json.dumps(valid_question())
+    payload = payload.replace(
+        '"options": {"A": "Recommendation A",',
+        '"options": {"A": "first", "A": "Recommendation A",',
+    )
+    path.write_text(payload + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"duplicates\.jsonl:1: duplicate JSON key 'A'"):
+        load_jsonl(path)
+
+
 def test_build_manifest_writes_hashes_and_four_category_counts(tmp_path):
     development_path = tmp_path / "development.jsonl"
     test_path = tmp_path / "test.jsonl"
@@ -484,6 +644,90 @@ def test_build_manifest_can_explicitly_validate_development_only(tmp_path):
     )
 
     assert list(manifest["splits"]) == ["development"]
+
+
+def test_manifest_rejects_direct_input_collision_without_modifying_input(tmp_path):
+    development_path = tmp_path / "development.jsonl"
+    original = json.dumps(valid_question()) + "\n"
+    development_path.write_text(original, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="manifest output.*input"):
+        build_manifest(
+            development_path,
+            None,
+            output_path=development_path,
+            expected_development=1,
+            expected_test=0,
+        )
+
+    assert development_path.read_text(encoding="utf-8") == original
+
+
+def test_manifest_rejects_hardlink_input_alias(tmp_path):
+    development_path = tmp_path / "development.jsonl"
+    alias_path = tmp_path / "manifest.json"
+    development_path.write_text(json.dumps(valid_question()) + "\n", encoding="utf-8")
+    try:
+        os.link(development_path, alias_path)
+    except OSError as exc:
+        pytest.skip(f"hard links unavailable: {exc}")
+
+    with pytest.raises(ValueError, match="manifest output.*input"):
+        build_manifest(
+            development_path,
+            None,
+            output_path=alias_path,
+            expected_development=1,
+            expected_test=0,
+        )
+
+
+def test_manifest_write_is_transactional_when_replace_fails(tmp_path, monkeypatch):
+    development_path = tmp_path / "development.jsonl"
+    manifest_path = tmp_path / "manifest.json"
+    development_path.write_text(json.dumps(valid_question()) + "\n", encoding="utf-8")
+    manifest_path.write_text("old manifest\n", encoding="utf-8")
+
+    def fail_replace(source, destination):
+        raise OSError("replace failed")
+
+    monkeypatch.setattr(benchmark_module.os, "replace", fail_replace)
+    with pytest.raises(OSError, match="replace failed"):
+        build_manifest(
+            development_path,
+            None,
+            output_path=manifest_path,
+            expected_development=1,
+            expected_test=0,
+        )
+
+    assert manifest_path.read_text(encoding="utf-8") == "old manifest\n"
+    assert not list(tmp_path.glob(".manifest.json.*.tmp"))
+
+
+def test_manifest_file_paths_are_relative_and_caller_spelling_independent(tmp_path):
+    development_path = tmp_path / "development.jsonl"
+    manifest_path = tmp_path / "manifest.json"
+    development_path.write_text(json.dumps(valid_question()) + "\n", encoding="utf-8")
+    relative_development = Path(os.path.relpath(development_path, Path.cwd()))
+
+    absolute_result = build_manifest(
+        development_path.resolve(),
+        None,
+        output_path=manifest_path,
+        expected_development=1,
+        expected_test=0,
+    )
+    relative_result = build_manifest(
+        relative_development,
+        None,
+        output_path=manifest_path,
+        expected_development=1,
+        expected_test=0,
+    )
+
+    assert absolute_result["splits"]["development"]["file"] == "development.jsonl"
+    assert relative_result["splits"]["development"]["file"] == "development.jsonl"
 
 
 def test_cli_returns_nonzero_and_line_specific_error(tmp_path):
