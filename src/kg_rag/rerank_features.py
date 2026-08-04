@@ -194,14 +194,16 @@ def _measurements(text: object) -> list[Measurement]:
             Measurement(variable, dimension, "<=", _as_number(match.group("high")) * factor, unit),
         ))
         covered.append(match.span())
+    previous_variable: str | None = None
     for match in _MEASUREMENT_RE.finditer(value):
         if any(match.start() >= start and match.end() <= end for start, end in covered):
             continue
         unit, dimension, factor = _canonical_unit(match.group("unit"))
-        variable = _measurement_variable(value, match.start())
+        variable = _measurement_variable(value, match.start(), previous_variable)
         if not unit or not variable:
             continue
         results.append(Measurement(variable, dimension, _operator(match.group("operator")), _as_number(match.group("value")) * factor, unit))
+        previous_variable = variable
     return results
 
 
@@ -222,10 +224,12 @@ def _canonical_unit(unit: str) -> tuple[str, str, float]:
     return "", "", 1.0
 
 
-def _measurement_variable(text: str, position: int) -> str | None:
+def _measurement_variable(text: str, position: int, previous_variable: str | None = None) -> str | None:
     prefix = text[:position].lower()
-    clause = re.split(r"[.;:!?]", prefix)[-1]
+    clause = re.split(r"[.;:,!?]", prefix)[-1]
     clause = re.split(r"\s+(?:and|or)\s+(?![.\d])", clause)[-1]
+    if not clause.strip():
+        return previous_variable
     candidates = ("albuminuria", "proteinuria", "egfr", "e gfr", "blood pressure", "bp")
     found = [(clause.rfind(name), name) for name in candidates if clause.rfind(name) >= 0]
     if not found:

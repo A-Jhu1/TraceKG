@@ -166,6 +166,15 @@ class RerankFeatureTests(unittest.TestCase):
         self.assertEqual(result.status, "MISMATCHED")
         self.assertTrue(result.hard_filter)
 
+    def test_condition_inherits_omitted_variable_for_conjoined_threshold(self):
+        result = condition_feature(
+            "proteinuria 1.2 g/day",
+            {"scoped_conditions": [{"raw_text": "proteinuria >=0.5 g/day and <=1.0 g/day"}]},
+        )
+
+        self.assertEqual(result.status, "MISMATCHED")
+        self.assertTrue(result.hard_filter)
+
     def test_condition_skips_unrelated_measurements_before_detecting_relevant_conflict(self):
         result = condition_feature(
             "proteinuria 0.8 g/day",
@@ -207,6 +216,15 @@ class RerankFeatureTests(unittest.TestCase):
         result = condition_feature(
             "proteinuria 0.8 g/day",
             {"scoped_conditions": [{"raw_text": "proteinuria is present and medication dose >=500 mg/day"}]},
+        )
+
+        self.assertEqual(result.status, "UNKNOWN")
+        self.assertFalse(result.hard_filter)
+
+    def test_condition_does_not_inherit_variable_across_comma_clause(self):
+        result = condition_feature(
+            "proteinuria 0.8 g/day",
+            {"scoped_conditions": [{"raw_text": "proteinuria is present, medication dose >=500 mg/day"}]},
         )
 
         self.assertEqual(result.status, "UNKNOWN")
