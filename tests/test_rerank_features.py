@@ -77,6 +77,12 @@ class RerankFeatureTests(unittest.TestCase):
         self.assertLess(result.score, 0.5)
         self.assertIn("polarity conflict", result.reasons)
 
+    def test_relation_preserves_negative_phrase_order_for_not_recommended_and_should_not(self):
+        for query in ("Which treatment is not recommended?", "Which treatment should not be used?"):
+            with self.subTest(query=query):
+                result = relation_feature(query, {"assertions": [{"relation": "NOT_RECOMMENDED_TREATMENT"}]})
+                self.assertEqual(result.status, "MATCHED")
+
     def test_qualifier_requires_recommendation_grade_when_requested(self):
         result = qualifier_feature(
             "What recommendation grade applies to RAS blockade?",
@@ -100,6 +106,12 @@ class RerankFeatureTests(unittest.TestCase):
             "What evidence level supports this?",
             {"assertions": [{"evidence_level": "1a"}]},
         )
+
+        self.assertEqual(result.status, "MATCHED")
+        self.assertEqual(result.score, 1.0)
+
+    def test_qualifier_routes_evidence_grade_query_to_top_level_evidence_grade(self):
+        result = qualifier_feature("What evidence grade?", {"evidence_grade": "B", "assertions": []})
 
         self.assertEqual(result.status, "MATCHED")
         self.assertEqual(result.score, 1.0)
@@ -140,6 +152,33 @@ class RerankFeatureTests(unittest.TestCase):
                     {"raw_text": "albuminuria <=0.3 g/day"},
                 ]
             },
+        )
+
+        self.assertEqual(result.status, "MISMATCHED")
+        self.assertTrue(result.hard_filter)
+
+    def test_condition_rejects_any_conflicting_value_for_same_variable_constraints(self):
+        result = condition_feature(
+            "proteinuria 0.5 g/day and proteinuria 0.8 g/day",
+            {"scoped_conditions": [{"raw_text": "proteinuria <=0.6 g/day"}]},
+        )
+
+        self.assertEqual(result.status, "MISMATCHED")
+        self.assertTrue(result.hard_filter)
+
+    def test_condition_keeps_measurement_variable_binding_local_to_its_clause(self):
+        result = condition_feature(
+            "proteinuria 0.8 g/day. Medication dose should be increased.",
+            {"scoped_conditions": [{"raw_text": "medication dose >=500 mg/day"}]},
+        )
+
+        self.assertEqual(result.status, "UNKNOWN")
+        self.assertFalse(result.hard_filter)
+
+    def test_condition_equality_conflicts_with_disjoint_query_range(self):
+        result = condition_feature(
+            "proteinuria >0.8 g/day",
+            {"scoped_conditions": [{"raw_text": "proteinuria =0.5 g/day"}]},
         )
 
         self.assertEqual(result.status, "MISMATCHED")
@@ -225,6 +264,22 @@ class RerankFeatureTests(unittest.TestCase):
 
         self.assertEqual(result.status, "MATCHED")
         self.assertIn("updated", result.reasons)
+
+    def test_temporal_updated_predecessor_with_successor_is_partial_for_current_query(self):
+        result = temporal_feature(
+            "What is the current recommendation?",
+            {
+                "source_year": 2025,
+                "valid_status": "updated",
+                "temporal": {"successor_claim_ids": ["C_NEW"]},
+            },
+        )
+
+        self.assertEqual(result.status, "PARTIAL")
+        self.assertEqual(result.score, 0.75)
+        self.assertFalse(result.hard_filter)
+        self.assertIn("updated", result.reasons)
+        self.assertIn("successor exists", result.reasons)
 
     def test_qualifier_strength_query_does_not_accept_only_polarity(self):
         result = qualifier_feature(

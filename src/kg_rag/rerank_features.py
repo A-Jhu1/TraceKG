@@ -119,6 +119,8 @@ def temporal_feature(query: str, item: dict[str, Any]) -> FeatureResult:
         if source_year not in requested_years:
             return FeatureResult(0.0, "MISMATCHED", (f"source year {source_year} does not match requested year",), True)
         return FeatureResult(1.0, "MATCHED", (f"matched requested year {source_year}",))
+    if status == "updated" and _has_successor(item):
+        return FeatureResult(0.75, "PARTIAL", ("updated", "successor exists"))
     if source_year == 2025:
         reasons = ("updated", "evidence is current-usable") if status == "updated" else ("source is available for current query",)
         return FeatureResult(1.0, "MATCHED", reasons)
@@ -158,10 +160,10 @@ def _evaluate_condition(query: str, evidence_text: str, query_measurements: list
             if not compatible:
                 return "UNKNOWN"
             outcomes = [_satisfies_threshold(measurement, threshold) for measurement in compatible]
-            if any(outcome is True for outcome in outcomes):
-                continue
             if any(outcome is False for outcome in outcomes):
                 return "MISMATCHED"
+            if any(outcome is True for outcome in outcomes):
+                continue
             return "UNKNOWN"
         return "MATCHED"
     if significant_condition_tokens(evidence_text) & set(tokenize(query)):
@@ -218,7 +220,9 @@ def _measurement_variable(text: str, position: int) -> str | None:
     candidates = ("albuminuria", "proteinuria", "egfr", "e gfr", "blood pressure", "bp")
     found = [(prefix.rfind(name), name) for name in candidates if prefix.rfind(name) >= 0]
     if not found:
-        return None
+        clause = re.split(r"[.;:!?]", prefix)[-1]
+        words = [word for word in tokenize(clause) if word not in {"and", "or", "with", "for", "the", "a", "an", "of", "per"}]
+        return "_".join(words[-2:]) if words else None
     name = max(found)[1]
     return {"e gfr": "egfr", "blood pressure": "blood_pressure", "bp": "blood_pressure"}.get(name, name)
 
@@ -257,6 +261,10 @@ def _satisfies_threshold(query: Measurement, threshold: Measurement) -> bool | N
     elif threshold.operator == "=":
         if query.operator == "=":
             return query.value == target
+        if lower is not None and (lower > target or (lower == target and not lower_inclusive)):
+            return False
+        if upper is not None and (upper < target or (upper == target and not upper_inclusive)):
+            return False
     return None
 
 
@@ -274,7 +282,7 @@ def _numeric_bounds(operator: str, value: float) -> tuple[float | None, bool, fl
 
 def _relation_intent(query: str) -> tuple[str | None, str]:
     tokens = set(tokenize(query))
-    text = " ".join(tokens)
+    text = str(query).lower()
     negative = bool(re.search(r"\b(?:not recommended|not recommend|should not|avoid|contraindicated)\b", text))
     if tokens & {"target", "goal", "threshold"}:
         return "target", "negative" if negative else "positive"
@@ -306,12 +314,24 @@ def _source_year(value: Any) -> int | None:
         return None
 
 
+def _has_successor(item: dict[str, Any]) -> bool:
+    temporal = item.get("temporal")
+    if isinstance(temporal, dict) and temporal.get("successor_claim_ids"):
+        return True
+    if item.get("successor_claim_ids"):
+        return True
+    evidence = item.get("evolution_evidence")
+    return isinstance(evidence, dict) and bool(evidence.get("to_claim_id") or evidence.get("to_assertion_id"))
+
+
 def _status_text(value: Any) -> str:
     return str(getattr(value, "value", value) or "").lower()
 
 
 def _requested_qualifier(query: str) -> str | None:
     text = str(query).lower()
+    if "evidence grade" in text:
+        return "evidence level"
     if "grade" in text:
         return "recommendation grade"
     if "evidence level" in text or "level of evidence" in text:
