@@ -18,40 +18,38 @@ from src.kg_rag.neo4j_retriever import (
 
 
 class KGRAGFusionTests(unittest.TestCase):
-    def test_fusion_keeps_diagnostics_without_multiplying_rrf(self):
-        item_2025 = {
-            "claim_id": "C2025",
-            "source_year": 2025,
-            "C_current": 0.9,
-            "conditions": [{"raw_text": "proteinuria >=0.5 g/d"}],
-        }
-        item_2021 = {
+    def test_evidence_aware_fusion_can_promote_matching_second_ranked_claim(self):
+        mismatched = {
             "claim_id": "C2021",
             "source_year": 2021,
+            "valid_status": "superseded",
             "C_current": 0.9,
             "conditions": [{"raw_text": "children"}],
+            "assertions": [{"relation": "DIAGNOSED_BY"}],
         }
-
-        self.assertEqual(version_score("2025 IgAN treatment", item_2025), 1.0)
-        self.assertLess(version_score("2025 IgAN treatment", item_2021), 1.0)
-        self.assertEqual(condition_match_score("IgAN with proteinuria", item_2025), 1.0)
-        self.assertLess(condition_match_score("IgAN with proteinuria", item_2021), 1.0)
-
+        matched = {
+            "claim_id": "C2025",
+            "source_year": 2025,
+            "valid_status": "current",
+            "C_current": 0.9,
+            "conditions": [{"raw_text": "adult proteinuria >=0.5 g/day"}],
+            "assertions": [{"relation": "RECOMMENDED_TREATMENT"}],
+        }
         fused = rrf_fusion(
-            "2025 IgAN with proteinuria treatment",
+            "2025 adult IgAN proteinuria 0.8 g/day treatment recommendation",
             {
                 "neo4j": [
-                    {"claim_id": "C2021", "rank": 1, "item": item_2021},
-                    {"claim_id": "C2025", "rank": 2, "item": item_2025},
-                ],
+                    {"claim_id": "C2021", "rank": 1, "item": mismatched},
+                    {"claim_id": "C2025", "rank": 2, "item": matched},
+                ]
             },
             topk=2,
         )
-
-        self.assertEqual(fused[0]["claim_id"], "C2021")
-        self.assertGreater(fused[0]["final_score"], fused[1]["final_score"])
-        self.assertEqual(fused[0]["final_score"], fused[0]["rrf_score"])
-        self.assertLess(fused[0]["condition_score"], fused[1]["condition_score"])
+        self.assertEqual([row["claim_id"] for row in fused], ["C2025", "C2021"])
+        self.assertFalse(fused[0]["excluded"])
+        self.assertTrue(fused[1]["excluded"])
+        self.assertTrue(fused[1]["hard_filter_reasons"])
+        self.assertNotEqual(fused[0]["final_score"], fused[0]["rrf_score"])
 
     def test_fusion_uses_candidate_id_so_same_claim_assertions_do_not_collapse(self):
         fused = rrf_fusion(
@@ -155,8 +153,9 @@ class KGRAGFusionTests(unittest.TestCase):
             topk=2,
         )
 
-        self.assertEqual(fused[0]["claim_id"], "C_DX")
-        self.assertLess(fused[0]["relation_score"], fused[1]["relation_score"])
+        self.assertEqual(fused[0]["claim_id"], "C_TX")
+        self.assertNotEqual(fused[0]["final_score"], fused[0]["rrf_score"])
+        self.assertGreater(fused[0]["relation_score"], fused[1]["relation_score"])
 
 
 class KGRAGEvidencePacketTests(unittest.TestCase):

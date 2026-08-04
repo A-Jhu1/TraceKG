@@ -18,6 +18,7 @@ from .evidence_packet import build_packets
 from .evolution_retriever import EvolutionEvidenceRetriever
 from .fusion import rrf_fusion
 from .neo4j_retriever import Neo4jAssertionRetriever, Neo4jConnectionError, Neo4jHTTPClient
+from .rerank_config import RerankConfig
 from .temporal_intent import classify_temporal_intent
 from .temporal_reranker import TemporalReranker, apply_temporal_policy
 
@@ -40,6 +41,7 @@ class HybridKGRAGRetriever:
         source_year: int | None = None,
         evolution_evidence_paths: list[str | Path] | None = None,
         evolution_records: list[dict[str, Any]] | None = None,
+        rerank_config: RerankConfig | None = None,
     ):
         if corpus_path is not None or corpus is not None:
             raise ValueError(
@@ -52,6 +54,8 @@ class HybridKGRAGRetriever:
             neo4j_client = Neo4jHTTPClient.from_env()
         self.backend = "neo4j"
         self.source_year = source_year
+        self.rerank_config = rerank_config or RerankConfig()
+        self.rerank_config.validate()
         self.neo4j_retriever = Neo4jAssertionRetriever(neo4j_client, source_year=source_year)
         has_temporal = bool(evolution_evidence_paths or evolution_records)
         self.evolution_retriever = (
@@ -93,9 +97,12 @@ class HybridKGRAGRetriever:
             result_lists,
             topk=fusion_limit,
             temporal_intent=temporal_intent.intent,
+            rerank_config=self.rerank_config,
         )
+        filtered_candidates = [row for row in fused_results if row.get("excluded")]
+        eligible_candidates = [row for row in fused_results if not row.get("excluded")]
         fused_results = apply_temporal_policy(
-            fused_results,
+            eligible_candidates,
             intent=temporal_intent.intent,
             requested_years=set(temporal_intent.requested_years),
         )[:final_topk]
@@ -112,6 +119,7 @@ class HybridKGRAGRetriever:
             "neo4j_results": neo4j_results,
             "evolution_results": evolution_results,
             "temporal_intent": temporal_intent.as_dict(),
+            "filtered_candidates": filtered_candidates,
             "fused_results": fused_results,
             "evidence_packets": build_packets(fused_results),
         }

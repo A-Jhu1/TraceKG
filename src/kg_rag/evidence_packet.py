@@ -35,15 +35,21 @@ def build_evidence_packet(fused_item: dict[str, Any]) -> dict[str, Any]:
         "C_current": fused_item.get("C_current", item.get("C_current")),
         "rrf_score": fused_item.get("rrf_score"),
         "condition_score": fused_item.get("condition_score"),
+        "relation_score": fused_item.get("relation_score"),
+        "qualifier_score": fused_item.get("qualifier_score"),
         "version_score": fused_item.get("version_score"),
         "temporal_score": fused_item.get("temporal_score", item.get("temporal_score")),
         "temporal_condition_score": fused_item.get(
             "temporal_condition_score", item.get("temporal_condition_score")
         ),
         "final_score": fused_item.get("final_score"),
+        "score_components": fused_item.get("score_components", {}),
+        "feature_statuses": fused_item.get("feature_statuses", {}),
+        "feature_reasons": fused_item.get("feature_reasons", {}),
+        "hard_filter_reasons": fused_item.get("hard_filter_reasons", []),
         "source_ranks": fused_item.get("source_ranks", {}),
     }
 
 
 def build_packets(fused_results: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [build_evidence_packet(row) for row in fused_results]
+    return [build_evidence_packet(row) for row in fused_results if not row.get("excluded")]

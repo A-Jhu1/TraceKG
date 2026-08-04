@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .rerank_config import RerankConfig
+from .rerank_features import condition_feature, qualifier_feature, relation_feature, temporal_feature
 from .text_utils import normalize_text, tokenize
 
 SOURCE_WEIGHTS = {
@@ -98,7 +100,10 @@ def rrf_fusion(
     use_relation: bool = True,
     use_temporal: bool = True,
     temporal_intent: str = "CURRENT",
+    rerank_config: RerankConfig | None = None,
 ) -> list[dict[str, Any]]:
+    config = rerank_config or RerankConfig()
+    config.validate()
     by_candidate: dict[str, dict[str, Any]] = {}
     for source, results in result_lists.items():
         weight = SOURCE_WEIGHTS.get(source, 1.0)
@@ -140,33 +145,99 @@ def rrf_fusion(
                 else:
                     entry["item"] = _merge_candidate_items(entry["item"], item)
 
+    max_rrf = max((float(row["rrf_score"]) for row in by_candidate.values()), default=1.0)
     fused: list[dict[str, Any]] = []
     for entry in by_candidate.values():
         entry = {key: value for key, value in entry.items() if key != "_item_priority"}
         item = entry["item"]
         c_current = clamp01(item.get("C_current", 0.5)) if use_confidence else 1.0
-        rel_score = relation_match_score(query, item) if use_relation else 1.0
-        cond_score = condition_match_score(query, item) if use_condition else 1.0
+        relation = relation_feature(query, item)
+        condition = condition_feature(query, item)
+        temporal = temporal_feature(query, item)
+        qualifier = qualifier_feature(query, item)
+        rel_score = relation.score if use_relation else 1.0
+        cond_score = condition.score if use_condition else 1.0
         ver_score = version_score(query, item) if use_version else 1.0
         temporal_score = clamp01(item.get("temporal_score", 1.0)) if use_temporal else 1.0
         temporal_condition_score = (
             clamp01(item.get("temporal_condition_score", 1.0)) if use_temporal else 1.0
         )
-        final_score = float(entry["rrf_score"])
+        retrieval_score = float(entry["rrf_score"]) / max_rrf if max_rrf > 0 else 0.0
+        components = {
+            "retrieval": retrieval_score,
+            "relation": rel_score,
+            "condition": cond_score,
+            "temporal": temporal.score if use_temporal else 1.0,
+            "qualifier": qualifier.score,
+            "confidence": c_current,
+        }
+        feature_results = {
+            "relation": relation,
+            "condition": condition,
+            "temporal": temporal,
+            "qualifier": qualifier,
+        }
+        hard_filter_reasons = tuple(
+            reason
+            for name, feature in feature_results.items()
+            for reason in _enabled_hard_filter_reasons(name, feature, config)
+        )
+        excluded = bool(config.use_evidence_aware_score and hard_filter_reasons)
+        if config.use_evidence_aware_score:
+            final_score = sum(
+                config.weights.as_dict()[name] * value
+                for name, value in components.items()
+            )
+        else:
+            final_score = float(entry["rrf_score"])
         fused.append(
             {
                 **entry,
                 "C_current": c_current,
                 "relation_score": rel_score,
                 "condition_score": cond_score,
+                "qualifier_score": qualifier.score,
                 "version_score": ver_score,
                 "temporal_score": temporal_score,
                 "temporal_condition_score": temporal_condition_score,
+                "score_components": components,
+                "feature_statuses": {
+                    name: feature.status for name, feature in feature_results.items()
+                },
+                "feature_reasons": {
+                    name: feature.reasons for name, feature in feature_results.items()
+                },
+                "hard_filter_reasons": hard_filter_reasons,
+                "excluded": excluded,
                 "final_score": final_score,
             }
         )
-    fused.sort(key=lambda row: (-row["final_score"], row["candidate_id"]))
+    fused.sort(key=lambda row: (row["excluded"], -row["final_score"], row["candidate_id"]))
     return fused[:topk]
+
+
+def _enabled_hard_filter_reasons(
+    feature_name: str,
+    feature: Any,
+    config: RerankConfig,
+) -> tuple[str, ...]:
+    """Apply the validated per-conflict switches without making soft features exclusive."""
+
+    if feature_name not in {"condition", "temporal"} or not feature.hard_filter:
+        return ()
+    reasons = tuple(feature.reasons)
+    if feature_name == "condition":
+        is_population_conflict = any("population conflict" in reason for reason in reasons)
+        if is_population_conflict and not config.hard_filter_population_mismatch:
+            return ()
+        return reasons
+    is_year_conflict = any("source year" in reason and "requested year" in reason for reason in reasons)
+    if is_year_conflict and not config.hard_filter_year_mismatch:
+        return ()
+    is_obsolete_current = any("current query excludes" in reason for reason in reasons)
+    if is_obsolete_current and not config.hard_filter_obsolete_current:
+        return ()
+    return reasons
 
 
 def _merge_candidate_items(
