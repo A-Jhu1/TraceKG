@@ -42,6 +42,12 @@ class RerankFeatureTests(unittest.TestCase):
         self.assertTrue(result.hard_filter)
         self.assertIn("adult-child population conflict", result.reasons)
 
+    def test_condition_population_negation_never_hard_filters(self):
+        result = condition_feature("adult with IgAN", {"scoped_conditions": [{"raw_text": "not limited to children"}]})
+
+        self.assertEqual(result.status, "UNKNOWN")
+        self.assertFalse(result.hard_filter)
+
     def test_condition_converts_milligrams_per_day_to_grams_per_day(self):
         result = condition_feature(
             "proteinuria 0.8 g/day",
@@ -59,6 +65,24 @@ class RerankFeatureTests(unittest.TestCase):
 
         self.assertEqual(result.status, "MATCHED")
         self.assertEqual(result.score, 1.0)
+
+    def test_condition_detects_disjoint_strict_open_intervals(self):
+        result = condition_feature(
+            "proteinuria <0.5 g/day",
+            {"scoped_conditions": [{"raw_text": "proteinuria >0.5 g/day"}]},
+        )
+
+        self.assertEqual(result.status, "MISMATCHED")
+        self.assertTrue(result.hard_filter)
+
+    def test_condition_query_or_keeps_any_satisfied_branch_without_hard_filter(self):
+        result = condition_feature(
+            "proteinuria 0.3 g/day or proteinuria 0.8 g/day",
+            {"scoped_conditions": [{"raw_text": "proteinuria >=0.5 g/day"}]},
+        )
+
+        self.assertEqual(result.status, "MATCHED")
+        self.assertFalse(result.hard_filter)
 
     def test_relation_penalizes_negative_treatment_for_positive_recommendation(self):
         result = relation_feature(
@@ -91,6 +115,22 @@ class RerankFeatureTests(unittest.TestCase):
 
         self.assertEqual(result.status, "MISSING_REQUIRED")
         self.assertEqual(result.score, 0.2)
+
+    def test_qualifier_does_not_infer_intent_from_graded_or_strengthening_words(self):
+        for query in ("Is CKD graded?", "Is treatment strengthening warranted?"):
+            with self.subTest(query=query):
+                result = qualifier_feature(query, {"assertions": [{}]})
+                self.assertEqual(result.status, "NOT_REQUIRED")
+
+    def test_qualifier_rejects_ambiguous_raw_grade_and_level_text(self):
+        cases = (
+            ("What recommendation grade?", {"head_qualifier_raw_text": "grade 3 adverse event"}),
+            ("What evidence level?", {"tail_qualifier_raw_text": "level 3 proteinuria"}),
+        )
+        for query, assertion in cases:
+            with self.subTest(query=query):
+                result = qualifier_feature(query, {"assertions": [assertion]})
+                self.assertEqual(result.status, "MISSING_REQUIRED")
 
     def test_qualifier_accepts_recommendation_grade_field_value_without_grade_text(self):
         result = qualifier_feature(
@@ -307,6 +347,13 @@ class RerankFeatureTests(unittest.TestCase):
         self.assertEqual(result.status, "MISMATCHED")
         self.assertTrue(result.hard_filter)
 
+    def test_temporal_historical_intent_keeps_old_superseded_evidence_non_hard(self):
+        result = temporal_feature("Historically, what was recommended before the update?", {"source_year": 2021, "valid_status": "superseded"})
+
+        self.assertEqual(result.status, "PARTIAL")
+        self.assertEqual(result.score, 0.75)
+        self.assertFalse(result.hard_filter)
+
     def test_temporal_rejects_canonical_invalid_statuses_and_accepts_enum_values(self):
         for status in ("contradicted", "not_reaffirmed", ValidStatus.SUPERSEDED):
             with self.subTest(status=status):
@@ -359,7 +406,7 @@ class RerankFeatureTests(unittest.TestCase):
     def test_qualifier_evidence_level_uses_raw_qualifier_text(self):
         result = qualifier_feature(
             "What evidence level supports this?",
-            {"assertions": [{"head_qualifier_raw_text": "Level 1a"}]},
+            {"assertions": [{"head_qualifier_raw_text": "Evidence level 1a"}]},
         )
 
         self.assertEqual(result.status, "MATCHED")

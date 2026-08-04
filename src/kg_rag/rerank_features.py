@@ -92,7 +92,8 @@ def condition_feature(query: str, item: dict[str, Any]) -> FeatureResult:
         return FeatureResult(0.5, "UNKNOWN", ("query does not specify the evidence population",))
 
     query_measurements = _measurements(query)
-    outcomes = [_evaluate_condition(query, text, query_measurements) for text in texts]
+    query_has_or = bool(re.search(r"\bor\b", str(query), re.IGNORECASE))
+    outcomes = [_evaluate_condition(query, text, query_measurements, query_has_or) for text in texts]
     prefix = (group_reason,) if group_reason else ()
     if any(outcome == "MISMATCHED" for outcome in outcomes):
         return FeatureResult(0.0, "MISMATCHED", prefix + ("numeric condition threshold conflicts with query",), True)
@@ -110,7 +111,11 @@ def temporal_feature(query: str, item: dict[str, Any]) -> FeatureResult:
     requested_years = {int(value) for value in re.findall(r"\b(2012|2021|2025)\b", text)}
     source_year = _source_year(item.get("source_year"))
     status = _status_text(item.get("valid_status") or item.get("status"))
-    asks_current = any(term in text.lower() for term in ("current", "currently", "latest", "now", "today", "most recent"))
+    lower_text = text.lower()
+    asks_current = any(term in lower_text for term in ("current", "currently", "latest", "now", "today", "most recent"))
+    asks_historical = any(term in lower_text for term in ("historically", "historical", "former", "previous", "previously", "before the update", "prior"))
+    if asks_historical and not requested_years and status in _INVALID_CURRENT_STATUSES:
+        return FeatureResult(0.75, "PARTIAL", ("historical intent", f"{status} evidence"))
     if (asks_current or not requested_years) and status in _INVALID_CURRENT_STATUSES:
         return FeatureResult(0.0, "MISMATCHED", (f"current query excludes {status} evidence",), True)
     if requested_years:
@@ -122,8 +127,7 @@ def temporal_feature(query: str, item: dict[str, Any]) -> FeatureResult:
     if status == "updated":
         return FeatureResult(0.75, "PARTIAL", ("updated", "successor exists"))
     if source_year == 2025:
-        reasons = ("updated", "evidence is current-usable") if status == "updated" else ("source is available for current query",)
-        return FeatureResult(1.0, "MATCHED", reasons)
+        return FeatureResult(1.0, "MATCHED", ("source is available for current query",))
     return FeatureResult(0.6, "UNKNOWN", ("source is not the current 2025 version",))
 
 
@@ -152,7 +156,7 @@ def _condition_group_reason(item: dict[str, Any]) -> str | None:
     return "condition group membership unavailable"
 
 
-def _evaluate_condition(query: str, evidence_text: str, query_measurements: list[Measurement]) -> str:
+def _evaluate_condition(query: str, evidence_text: str, query_measurements: list[Measurement], query_has_or: bool) -> str:
     evidence_measurements = _measurements(evidence_text)
     if evidence_measurements:
         saw_comparable = False
@@ -165,6 +169,13 @@ def _evaluate_condition(query: str, evidence_text: str, query_measurements: list
                 continue
             saw_comparable = True
             outcomes = [_satisfies_threshold(measurement, threshold) for measurement in compatible]
+            if query_has_or:
+                if any(outcome is True for outcome in outcomes):
+                    continue
+                if all(outcome is False for outcome in outcomes):
+                    return "MISMATCHED"
+                saw_unknown = True
+                continue
             if any(outcome is False for outcome in outcomes):
                 return "MISMATCHED"
             if any(outcome is True for outcome in outcomes):
@@ -258,7 +269,7 @@ def _satisfies_threshold(query: Measurement, threshold: Measurement) -> bool | N
     elif threshold.operator == ">":
         if lower is not None and (lower > target or (lower == target and not lower_inclusive)):
             return True
-        if upper is not None and (upper < target or (upper == target and upper_inclusive)):
+        if upper is not None and upper <= target:
             return False
     elif threshold.operator == "<=":
         if upper is not None and upper <= target:
@@ -268,7 +279,7 @@ def _satisfies_threshold(query: Measurement, threshold: Measurement) -> bool | N
     elif threshold.operator == "<":
         if upper is not None and (upper < target or (upper == target and not upper_inclusive)):
             return True
-        if lower is not None and (lower > target or (lower == target and lower_inclusive)):
+        if lower is not None and lower >= target:
             return False
     elif threshold.operator == "=":
         if query.operator == "=":
@@ -332,13 +343,13 @@ def _status_text(value: Any) -> str:
 
 def _requested_qualifier(query: str) -> str | None:
     text = str(query).lower()
-    if "evidence grade" in text:
+    if re.search(r"\bevidence\s+grade\b", text):
         return "evidence level"
-    if "grade" in text:
+    if re.search(r"\brecommendation\s+grade\b", text) or re.search(r"\bgrade\b", text):
         return "recommendation grade"
-    if "evidence level" in text or "level of evidence" in text:
+    if re.search(r"\bevidence\s+level\b|\blevel\s+of\s+evidence\b", text):
         return "evidence level"
-    if "strength" in text:
+    if re.search(r"\bstrength\b", text):
         return "strength"
     if "modality" in text:
         return "modality"
@@ -392,9 +403,9 @@ def _raw_qualifier_texts(record: dict[str, Any]) -> list[str]:
 def _raw_qualifier_supports(requested: str, raw_text: str) -> bool:
     text = raw_text.lower()
     if requested == "recommendation grade":
-        return bool(re.search(r"\b(?:recommendation\s+)?grade\s*[a-z0-9]+\b", text))
+        return bool(re.search(r"\brecommendation\s+grade\s*[a-z0-9]+\b", text))
     if requested == "evidence level":
-        return bool(re.search(r"\b(?:evidence\s+)?level\s*(?:\d+[a-z]?|[ivx]+)\b", text))
+        return bool(re.search(r"\b(?:evidence\s+level|level\s+of\s+evidence)\s*(?:\d+[a-z]?|[ivx]+)\b", text))
     if requested == "strength":
         return bool(re.search(r"\b(?:strength|strong|weak)\b", text))
     if requested == "modality":
