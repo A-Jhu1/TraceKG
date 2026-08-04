@@ -26,7 +26,7 @@ For each row, a human author and an independent human reviewer must:
 - `DEV_031`–`DEV_035`: evolution type and cross-version lineage pairing are machine hypotheses and need the strongest review.
 - `DEV_003`: the extracted 2025 pharmacotherapy table is OCR-dense; compare against the original table.
 - `DEV_015`: the extracted pediatric IgAVN practice point contains OCR/run-on text; verify all thresholds and duration directly.
-- `DEV_036`–`DEV_040`: confirm scope boundaries against the final KG inventory.
+- `DEV_036`–`DEV_040`: no project-local non-KG/manual answer source was found. Their clinically parallel options are retained for later expert authoring, but `correct_answer` is `null` and `proposal_answer_status` is `UNRESOLVED`. Confirm both scope boundaries and the clinical answer against an appropriate external manual source before finalization.
 
 ## Validation
 

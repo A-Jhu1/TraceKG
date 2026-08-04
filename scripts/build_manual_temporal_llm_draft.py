@@ -29,6 +29,14 @@ def _claims() -> dict[str, dict[str, Any]]:
     return result
 
 
+def _conditions() -> dict[str, list[dict[str, Any]]]:
+    result: dict[str, list[dict[str, Any]]] = {}
+    for line in CONDITION_FILE.read_text(encoding="utf-8").splitlines():
+        row = json.loads(line)
+        result.setdefault(row["claim_id"], []).append(row)
+    return result
+
+
 def _ordered_options(correct: str, distractors: list[str], index: int) -> tuple[dict[str, str], str]:
     key_order = ["A", "B", "C", "D"]
     slot = (index - 1) % 4
@@ -47,6 +55,7 @@ def _base_wrapper(proposed: dict[str, Any], source_paths: list[str], notes: list
             "derivation": "Direct transcription/paraphrase from project guideline Claim records; pending human comparison with the original guideline page.",
             "retrieval_outputs_consulted": False,
             "llm_answer_used_as_gold": False,
+            "manual_answer_source": None,
             "notes": notes,
         },
         "human_review": {
@@ -76,9 +85,9 @@ CURRENT = [
     ("KDIGO2025_REC_1.4.4.3", "Which drug class is suggested for at-risk IgAN in Recommendation 1.4.4.3?", "An SGLT2 inhibitor.", ["A platelet inhibitor.", "A calcineurin inhibitor for every patient.", "An anticoagulant as mandatory monotherapy."]),
     ("KDIGO2025_PP_1.4.3.3", "Which kidney-function condition is listed as increasing systemic glucocorticoid toxicity risk?", "eGFR <30 ml/min per 1.73 m².", ["eGFR >120 ml/min per 1.73 m² alone.", "Stable eGFR of exactly 90 without comorbidity.", "No kidney-function condition is listed."]),
     ("KDIGO2025_PP_1.8.1", "Can the International IgAN Prediction Tools determine prognosis in IgAVN?", "No; they are not designed for IgAVN prognosis.", ["Yes; they are validated specifically for IgAVN.", "Yes; but only without a kidney biopsy.", "They diagnose IgAVN rather than estimate prognosis."]),
-    ("KDIGO2025_PP_1.9.1.1", "What blood-pressure approach is described for IgAVN at risk without RPGN?", "Target ≤120/70 mm Hg using a RAS inhibitor as first-choice drug intervention.", ["Target ≥160/100 mm Hg without medication.", "Use dual ACE inhibitor/ARB therapy as mandatory first choice.", "Blood pressure is not addressed in management."]),
+    ("KDIGO2025_PP_1.4.4.3", "Which combination should be avoided when using sparsentan?", "Sparsentan should not be prescribed together with another RAS inhibitor because it already includes RAS blockade.", ["Sparsentan must always be combined with an ACE inhibitor.", "Sparsentan must always be combined with an ARB.", "Sparsentan is an anticoagulant that requires antiplatelet therapy."]),
     ("KDIGO2025_PP_1.10.1", "How should IgAV with RPGN be approached when a patient agrees to treatment?", "Evaluate individual risks/benefits and treat in accordance with the KDIGO 2024 ANCA vasculitis guideline.", ["Use plasma exchange routinely because efficacy is definitive.", "Avoid discussing immunosuppression risks with the patient.", "Treat all cases as isolated skin IgAV."]),
-    ("KDIGO2025_PP_1.10.1.1", "How does the guideline define children for this practice point?", "Age under 18 years.", ["Age under 12 years.", "Age under 21 years.", "By pubertal status alone, without an age threshold."]),
+    ("KDIGO2025_PP_1.10.1.1", "In the pediatric IgAN special-situations context, how does the guideline define children and frame adult-style management?", "Children are aged <18 years, and evidence is insufficient to recommend managing postpubertal children as adults.", ["Children are aged <12 years and all adolescents should be managed as adults.", "Children are defined only by pubertal status, with no age threshold.", "Children are aged <21 years and adult management is mandatory after puberty."]),
     ("KDIGO2025_PP_1.10.1.2", "What urinary-monitoring schedule is proposed after systemic IgAV presentation in children?", "At onset and at least monthly for at least 6 months.", ["Only once at 5 years.", "Daily for life in every child.", "No urinary monitoring is needed without nephrotic syndrome."]),
 ]
 
@@ -86,12 +95,12 @@ CONDITIONS = [
     ("KDIGO2025_PP_1.2.1", "For which adult scenario should kidney biopsy be considered when IgAN is possible?", "Proteinuria ≥0.5 g/d (or equivalent) and biopsy not contraindicated.", ["Proteinuria <0.1 g/d with biopsy contraindicated.", "A normal urinalysis with no suspicion of IgAN.", "Serum biomarker positivity alone, because biopsy is unnecessary."], ["adult with possible IgAN", "kidney biopsy not contraindicated"], ["proteinuria ≥0.5 g/d"]),
     ("KDIGO2025_PP_1.3.1", "What time horizon is explicitly attached to short-term risk prediction by the International IgAN Prediction Tools?", "Up to 7 years from kidney biopsy.", ["Exactly 30 days from dialysis.", "A lifetime horizon with no time anchor.", "Only before kidney biopsy."], ["primary IgAN"], ["up to 7 years from kidney biopsy"]),
     ("KDIGO2025_PP_1.4.1.1", "At what proteinuria level should treatment or additional treatment be considered because of progression risk?", "At ≥0.5 g/d (or equivalent), whether on or off IgAN treatment.", ["Only above 5 g/d while untreated.", "Only below 0.1 g/d while treated.", "Proteinuria is not part of the risk definition."], ["IgAN at risk of progressive loss", "on or off treatment"], ["proteinuria ≥0.5 g/d"]),
-    ("KDIGO2025_PP_1.4.2.1", "What is the ideal urine-protein target stated for at-risk IgAN?", "Ideally <0.3 g/d, with a minimum target <0.5 g/d when achievable.", ["Ideally >3.5 g/d.", "Exactly 1.5 g/d in every patient.", "No protein target is stated."], ["IgAN at risk of progressive loss"], ["minimum <0.5 g/d", "ideal <0.3 g/d"]),
-    ("KDIGO2025_PP_1.4.2.2", "Which blood-pressure target belongs to management of at-risk primary IgAN without a variant form?", "≤120/70 mm Hg.", ["≤180/120 mm Hg.", "≥140/90 mm Hg.", "No blood-pressure target is included."], ["at risk of progressive loss", "no variant form of primary IgAN"], ["blood pressure ≤120/70 mm Hg"]),
-    ("KDIGO2025_PP_1.4.3.2", "What duration is described for the reduced-dose systemic glucocorticoid regimen?", "Methylprednisolone for 2 months followed by monthly tapering, totaling 6–9 months.", ["One dose only with no taper.", "Full-dose therapy for at least 5 years.", "Two weeks of antimicrobial therapy without glucocorticoid."], ["reduced-dose systemic glucocorticoid regimen"], ["2 months then taper", "total 6–9 months"]),
+    ("KDIGO2025_PP_1.4.2.1", "Which clinical circumstance is explicitly recognized as making the urine-protein target potentially unattainable?", "Extensive kidney scarring.", ["A normal kidney biopsy.", "Young adult age by itself.", "Absence of any prior treatment."], ["IgAN at risk of progressive loss"], ["minimum <0.5 g/d", "ideal <0.3 g/d"]),
+    ("KDIGO2025_PP_1.4.2.2", "Which population context scopes the cited multimodal IgAN management approach?", "Patients at risk of progressive kidney-function loss who do not have a variant form of primary IgAN.", ["Only patients with a variant form of primary IgAN.", "Only patients without any risk of progression.", "All transplant recipients regardless of kidney disease."], ["at risk of progressive loss", "no variant form of primary IgAN"], ["blood pressure ≤120/70 mm Hg"]),
+    ("KDIGO2025_PP_1.4.3.2", "For which carrier population does the reduced-dose systemic glucocorticoid practice point specify antiviral prophylaxis?", "Hepatitis B carriers.", ["Carriers of sickle-cell trait.", "Patients with isolated hyperlipidemia.", "All patients with no infection risk."], ["reduced-dose systemic glucocorticoid regimen"], ["2 months then taper", "total 6–9 months"]),
     ("KDIGO2025_PP_1.7.1", "When should an adult with suspected IgAV undergo kidney biopsy according to the cited practice point?", "With significant end-organ damage such as persistent proteinuria ≥0.5 g/d for >4 weeks, impaired kidney function, or RPGN.", ["Only after 10 years of isolated rash.", "Never, because IgAVN is diagnosed by serum biomarker alone.", "Only when proteinuria is below 0.1 g/d and transient."], ["adult with suspected IgAV", "significant end-organ damage"], ["proteinuria ≥0.5 g/d persistent >4 weeks, kidney impairment, or RPGN"]),
-    ("KDIGO2025_PP_1.4.4.2", "Which circumstances are stated as contraindications or limiting factors for ACEi/ARB use?", "Low blood pressure, bilateral renal artery stenosis, or hyperkalemia, especially when eGFR is <15 ml/min/1.73 m².", ["Isolated microscopic hematuria alone.", "Age over 18 years alone.", "Proteinuria ≥0.5 g/d is an absolute contraindication."], ["IgAN receiving ACEi or ARB"], ["maximally tolerated dose", "contraindications considered"]),
-    ("KDIGO2025_PP_1.4.4.3", "Which combination should be avoided when using sparsentan?", "Sparsentan together with another RAS inhibitor.", ["Sparsentan with all antimicrobial prophylaxis.", "Sparsentan only with dietary sodium restriction.", "Sparsentan without dual ACEi/ARB blockade."], ["patient using sparsentan"], ["do not co-prescribe RAS inhibitor"]),
+    ("KDIGO2025_PP_1.4.4.2", "Which circumstances are stated as contraindications or limiting factors for ACEi/ARB use?", "Low blood pressure, bilateral renal artery stenosis, or hyperkalemia, especially due to advanced CKD.", ["Isolated microscopic hematuria alone.", "Age over 18 years alone.", "Proteinuria ≥0.5 g/d is an absolute contraindication."], ["IgAN receiving ACEi or ARB"], ["maximally tolerated dose", "contraindications considered"]),
+    ("KDIGO2025_PP_1.9.1.1", "Which patient context scopes this IgAVN management practice point?", "IgAVN at risk of progressive kidney-function loss without RPGN, whether on or off treatment.", ["Isolated extrarenal IgAV with no kidney involvement.", "IgAVN with mandatory RPGN in every case.", "Only patients after kidney transplantation."], ["IgAVN at risk without RPGN"], ["on or off treatment"]),
     ("KDIGO2025_PP_1.5.3", "What quantitative course helps define rapidly progressive IgAN after other causes are excluded?", "A ≥50% decline in eGFR over ≤3 months.", ["A 5% increase in eGFR over 10 years.", "Stable proteinuria for one day.", "Any crescent on biopsy without kidney-function change."], ["other RPGN and reversible causes excluded"], ["eGFR decline ≥50% over ≤3 months"]),
 ]
 
@@ -104,9 +113,9 @@ HISTORICAL = [
 ]
 
 EVOLUTION = [
-    (("KDIGO2021_PP_2.3.1.6", "KDIGO2025_PP_1.4.3.5"), "How did the tonsillectomy guidance change from 2021 to 2025?", "It was modified: 2021 explicitly discouraged treatment tonsillectomy in Caucasian patients while noting Japanese practice; 2025 discusses mostly Japanese retrospective benefit but still notes the absence of randomized trials.", ["It changed from mandatory tonsillectomy for all patients to a universal ban.", "It was removed without any 2025 discussion.", "Both versions state that randomized trials conclusively prove universal benefit."], "MODIFIED"),
+    (("KDIGO2021_PP_2.3.1.6", "KDIGO2025_PP_1.4.3.5"), "How did the tonsillectomy guidance change from 2021 to 2025?", "It was modified: the explicit group advised against treatment shifted from Caucasian patients in 2021 to non-Japanese patients in 2025, while both sources describe Japanese evidence or guidance.", ["It changed from mandatory tonsillectomy for all patients to a universal ban.", "It was removed without any 2025 discussion.", "Both versions recommend tonsillectomy for every patient regardless of population."], "MODIFIED"),
     (("KDIGO2021_PP_2.4.1", "KDIGO2025_PP_1.5.1"), "What is the version relationship for IgAN with nephrotic syndrome?", "The core approach is retained: evaluate nephrotic syndrome with biopsy context and treat minimal-change features as MCD.", ["The 2025 guideline prohibits kidney biopsy in nephrotic syndrome.", "The 2021 guideline treated every case as RPGN.", "The topic was removed in 2025."], "UNCHANGED"),
-    (("KDIGO2021_PP_2.4.2", "KDIGO2025_PP_1.5.2"), "What is the version relationship for IgAN-associated AKI with visible hematuria?", "The core approach is retained: supportive care and consideration of repeat biopsy when kidney function does not improve after hematuria resolves.", ["The 2025 version mandates immediate transplantation.", "The 2021 version prohibited supportive care.", "The AKI practice point was removed."], "UNCHANGED"),
+    (("KDIGO2021_PP_2.4.2", "KDIGO2025_PP_1.5.2"), "How did the repeat-biopsy trigger for IgAN-associated AKI with visible hematuria change?", "It was modified: 2021 said to consider repeat biopsy when improvement fails after hematuria ceases; 2025 specifies failure to improve kidney function within 2 weeks after cessation.", ["The 2025 version mandates immediate transplantation.", "The 2021 version prohibited supportive care.", "The AKI practice point and repeat-biopsy consideration were removed."], "MODIFIED"),
     (("KDIGO2021_PP_2.4.4", "KDIGO2025_PP_1.5.4"), "How did pregnancy-planning advice evolve by 2025?", "It was modified to reflect the expanded contemporary treatment set while retaining preconception counseling and medication-safety review.", ["Preconception counseling was removed.", "All kidney-protective drugs became safe throughout pregnancy.", "The guideline changed to recommend no medication review."], "MODIFIED"),
     (("KDIGO2021_REC_2.7.1.1", "KDIGO2025_REC_1.9.1.1"), "Did the recommendation on preventing nephritis in isolated extrarenal IgAV change?", "No material change: both recommend not using systemic glucocorticoids for prevention.", ["It reversed to recommend glucocorticoids for every patient.", "It was replaced by mandatory plasma exchange.", "The 2021 source recommended rituximab for prevention."], "UNCHANGED"),
 ]
@@ -122,6 +131,7 @@ OUT_OF_SCOPE = [
 
 def main() -> None:
     claims = _claims()
+    source_conditions = _conditions()
     rows: list[dict[str, Any]] = []
 
     def add_single(category: str, spec: tuple[Any, ...], *, year: int, qtype: str, conditions=None, qualifiers=None) -> None:
@@ -132,7 +142,7 @@ def main() -> None:
         lineage = f"PROPOSED_LINEAGE_{claim_id}"
         proposed = {
             "question_id": f"DEV_{index:03d}", "question": question, "options": options,
-            "correct_answer": answer, "question_type": qtype,
+            "correct_answer": answer, "proposal_answer_status": "PROPOSED", "question_type": qtype,
             "temporal_intent": "HISTORICAL" if qtype == "historical_snapshot" else "CURRENT",
             "expected_claim_ids": [claim_id], "expected_lineage_id": lineage,
             "expected_source_years": [year], "expected_change_type": None,
@@ -145,6 +155,15 @@ def main() -> None:
         }
         source_paths = [proposed["provenance"]["source_path"]]
         if category == "condition_qualifier":
+            bound = source_conditions.get(claim_id, [])
+            if not bound:
+                raise RuntimeError(f"condition draft claim has no source conditions: {claim_id}")
+            proposed["required_conditions"] = [item["raw_text"] for item in bound]
+            proposed["required_qualifiers"] = [
+                item["qualifier"]["raw_text"]
+                for item in bound
+                if item.get("qualifier") is not None
+            ]
             source_paths.append(str(CONDITION_FILE.relative_to(ROOT)).replace("\\", "/"))
         rows.append(_base_wrapper(proposed, source_paths, ["Proposed lineage ID is not a frozen KG lineage and requires human/KG verification."]))
 
@@ -160,7 +179,7 @@ def main() -> None:
         options, answer = _ordered_options(correct, distractors, index)
         proposed = {
             "question_id": f"DEV_{index:03d}", "question": question, "options": options,
-            "correct_answer": answer, "question_type": "evolution", "temporal_intent": "EVOLUTION",
+            "correct_answer": answer, "proposal_answer_status": "PROPOSED", "question_type": "evolution", "temporal_intent": "EVOLUTION",
             "expected_claim_ids": list(claim_pair),
             "expected_lineage_id": "PROPOSED_LINEAGE_" + claim_pair[1],
             "expected_source_years": [2021, 2025], "expected_change_type": change_type,
@@ -174,16 +193,22 @@ def main() -> None:
             "provenance": {"source_guideline": "KDIGO 2021 and KDIGO 2025 IgAN/IgAV guidelines", "source_path": "outputs/NER/KDIGO2021/claims.jsonl + outputs/NER/KDIGO2025/claims.jsonl", "original_markdown_available": True},
         }
         rows.append(_base_wrapper(proposed, ["outputs/NER/KDIGO2021/claims.jsonl", "outputs/NER/KDIGO2025/claims.jsonl"], ["Change type and proposed lineage pairing are machine hypotheses requiring independent human review."]))
-    for question, rationale in OUT_OF_SCOPE:
+    oos_options = [
+        ["Clinical examination of the access at each dialysis session.", "Scheduled duplex ultrasonography every month.", "Routine annual fistulography in every patient.", "No surveillance unless the access thromboses."],
+        ["Plasma exchange plus intravenous immunoglobulin.", "High-dose glucocorticoid therapy alone.", "Rituximab-based therapy.", "Antithymocyte globulin-based therapy."],
+        ["Documented rapid disease progression.", "Any renal cyst regardless of progression risk.", "Established dialysis dependence.", "Hypertension alone with no progression assessment."],
+        ["Mycophenolate-based therapy plus glucocorticoids.", "Hydroxychloroquine alone as induction.", "NSAID monotherapy.", "No immunosuppression despite active proliferative disease."],
+        ["A thiazide for persistent hypercalciuria.", "Potassium citrate for hypocitraturia.", "Allopurinol for hyperuricosuria.", "Dietary and fluid measures without metabolic stratification."],
+    ]
+    for (question, rationale), option_values in zip(OUT_OF_SCOPE, oos_options, strict=True):
         index = len(rows) + 1
-        correct = "Insufficient evidence in the scoped IgAN/IgAV KG."
-        options, answer = _ordered_options(correct, ["A current KDIGO IgAN claim directly answers it.", "A historical IgAV claim directly answers it.", "The answer can be inferred from an unrelated IgAN treatment claim."], index)
+        options = dict(zip(["A", "B", "C", "D"], option_values, strict=True))
         proposed = {
             "question_id": f"DEV_{index:03d}", "question": question, "options": options,
-            "correct_answer": answer, "question_type": "out_of_scope", "temporal_intent": "CURRENT",
+            "correct_answer": None, "proposal_answer_status": "UNRESOLVED", "question_type": "out_of_scope", "temporal_intent": "CURRENT",
             "expected_claim_ids": [], "expected_lineage_id": None, "expected_source_years": [],
             "expected_change_type": None, "expected_kg_support": "INSUFFICIENT",
-            "required_conditions": [], "required_qualifiers": [], "gold_rationale": rationale,
+            "required_conditions": [], "required_qualifiers": [], "gold_rationale": rationale + " No project-local non-KG manual source was identified, so the clinical answer remains unresolved.",
             "evidence_spans": [], "split": "development",
             "provenance": {"source_guideline": "Scoped KG inventory", "source_path": "outputs/NER/KDIGO2012, KDIGO2021, and KDIGO2025 claim inventories", "original_markdown_available": True},
         }
