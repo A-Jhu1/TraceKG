@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import json
 import math
+import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -70,19 +71,28 @@ def _ranking_key(entry: dict[str, Any]) -> tuple[float, ...]:
     )
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _write_json(path: Path, payload: Any) -> None:
-    path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
+    with path.open("w", encoding="utf-8", newline="\n") as stream:
+        stream.write(
+            json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+        )
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def _invalidate_selection(output_dir: Path) -> None:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    selection = output_dir / "selected_thresholds.json"
+    if selection.exists() or selection.is_symlink():
+        selection.unlink()
+
+
+def _temporary_sibling(output_dir: Path, artifact_name: str) -> Path:
+    descriptor, raw_path = tempfile.mkstemp(
+        prefix=f".{artifact_name}.", suffix=".tmp", dir=output_dir
     )
+    os.close(descriptor)
+    return Path(raw_path)
 
 
 def _write_artifacts(
@@ -96,50 +106,73 @@ def _write_artifacts(
     constraints: dict[str, float],
 ) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
-    with (output_dir / "grid_results.jsonl").open(
-        "w", encoding="utf-8", newline="\n"
-    ) as stream:
-        for entry in ranked:
-            stream.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
+    temporary_paths: list[Path] = []
+    try:
+        grid_temp = _temporary_sibling(output_dir, "grid_results.jsonl")
+        temporary_paths.append(grid_temp)
+        csv_temp = _temporary_sibling(output_dir, "accuracy_coverage.csv")
+        temporary_paths.append(csv_temp)
+        selected_temp = None
+        if selected is not None:
+            selected_temp = _temporary_sibling(output_dir, "selected_thresholds.json")
+            temporary_paths.append(selected_temp)
 
-    fieldnames = [
-        "min_option_support",
-        "min_discrimination",
-        "min_coverage",
-        "accuracy",
-        "kg_coverage",
-        "correction_retention",
-        "harm_detection",
-        "correct",
-        "total",
-        "kg_used",
-    ]
-    with (output_dir / "accuracy_coverage.csv").open(
-        "w", encoding="utf-8", newline=""
-    ) as stream:
-        writer = csv.DictWriter(stream, fieldnames=fieldnames, extrasaction="ignore")
-        writer.writeheader()
-        for entry in ranked:
-            writer.writerow({**entry["thresholds"], **entry["metrics"]})
+        with grid_temp.open("w", encoding="utf-8", newline="\n") as stream:
+            for entry in ranked:
+                stream.write(
+                    json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n"
+                )
+            stream.flush()
+            os.fsync(stream.fileno())
 
-    if selected is not None:
-        payload = {
-            "schema_version": 1,
-            "input": {
-                "path": str(source),
-                "sha256": source_sha256,
-                "row_count": row_count,
-            },
-            "thresholds": selected["thresholds"],
-            "metrics": selected["metrics"],
-            "coverage_provenance": selected["metrics"]["coverage_provenance"],
-            "constraints": constraints,
-        }
-        _write_json(output_dir / "selected_thresholds.json", payload)
-    else:
-        stale_selection = output_dir / "selected_thresholds.json"
-        if stale_selection.exists():
-            stale_selection.unlink()
+        fieldnames = [
+            "min_option_support",
+            "min_discrimination",
+            "min_coverage",
+            "accuracy",
+            "kg_coverage",
+            "correction_retention",
+            "harm_detection",
+            "correct",
+            "total",
+            "kg_used",
+        ]
+        with csv_temp.open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.DictWriter(
+                stream, fieldnames=fieldnames, extrasaction="ignore"
+            )
+            writer.writeheader()
+            for entry in ranked:
+                writer.writerow({**entry["thresholds"], **entry["metrics"]})
+            stream.flush()
+            os.fsync(stream.fileno())
+
+        if selected is not None and selected_temp is not None:
+            payload = {
+                "schema_version": 1,
+                "input": {
+                    "path": str(source),
+                    "sha256": source_sha256,
+                    "row_count": row_count,
+                },
+                "thresholds": selected["thresholds"],
+                "metrics": selected["metrics"],
+                "coverage_provenance": selected["metrics"]["coverage_provenance"],
+                "constraints": constraints,
+            }
+            _write_json(selected_temp, payload)
+
+        os.replace(grid_temp, output_dir / "grid_results.jsonl")
+        os.replace(csv_temp, output_dir / "accuracy_coverage.csv")
+        if selected_temp is not None:
+            os.replace(selected_temp, output_dir / "selected_thresholds.json")
+    finally:
+        for path in temporary_paths:
+            if path.exists() or path.is_symlink():
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -162,10 +195,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     source = Path(args.results)
     output_dir = Path(args.out)
     try:
+        _invalidate_selection(output_dir)
         rows = load_jsonl(source)
         if not rows:
             raise ValueError("cached results contain no rows")
-        source_sha256 = _sha256(source)
+        source_sha256 = rows.sha256
         entries = [
             _enrich(entry)
             for entry in grid_search(
@@ -174,7 +208,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 input_sha256=source_sha256,
             )
         ]
-    except (TypeError, ValueError) as exc:
+    except (OSError, TypeError, ValueError) as exc:
         print(f"Replay input error: {exc}", file=sys.stderr)
         return 2
 
@@ -197,15 +231,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     ranked = valid + invalid
     selected = valid[0] if valid else None
-    _write_artifacts(
-        output_dir,
-        ranked,
-        selected,
-        source=source,
-        source_sha256=source_sha256,
-        row_count=len(rows),
-        constraints=constraints,
-    )
+    try:
+        _write_artifacts(
+            output_dir,
+            ranked,
+            selected,
+            source=source,
+            source_sha256=source_sha256,
+            row_count=len(rows),
+            constraints=constraints,
+        )
+    except OSError as exc:
+        try:
+            _invalidate_selection(output_dir)
+        except OSError:
+            pass
+        print(f"Replay artifact error: {exc}", file=sys.stderr)
+        return 2
     if selected is None:
         print(
             "No threshold triple met all preregistered constraints: "

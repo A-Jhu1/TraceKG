@@ -1,5 +1,6 @@
 import copy
 import csv
+import hashlib
 import json
 import math
 import subprocess
@@ -291,6 +292,20 @@ def test_load_jsonl_validates_object_rows_and_reports_line_number(tmp_path):
         load_jsonl(path)
 
 
+def test_load_jsonl_snapshot_keeps_rows_and_sha_from_the_same_single_read(tmp_path):
+    path = tmp_path / "rows.jsonl"
+    original = json.dumps(_row(question_id="ORIGINAL"), sort_keys=True).encode() + b"\n"
+    path.write_bytes(original)
+
+    snapshot = load_jsonl(path)
+    path.write_text(json.dumps(_row(question_id="MUTATED")) + "\n", encoding="utf-8")
+    result = grid_search(snapshot, [GateThresholds()])[0]["metrics"]
+
+    assert snapshot.sha256 == hashlib.sha256(original).hexdigest()
+    assert snapshot[0]["question_id"] == "ORIGINAL"
+    assert result["coverage_provenance"]["input_sha256"] == snapshot.sha256
+
+
 def test_grid_search_is_deterministic_and_finite_safe():
     rows = [_row(packets=[_complete_packet()], confidence=0.75)]
     candidates = [
@@ -328,6 +343,98 @@ def test_preregistered_grid_is_exact_and_contains_64_candidates():
         0.75,
         1.00,
     }
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        None,
+        {"relation": 1.0, "condition": 1.0, "temporal": 1.0},
+        {
+            "relation": math.nan,
+            "condition": 1.0,
+            "temporal": 1.0,
+            "qualifier": 1.0,
+        },
+        {
+            "relation": True,
+            "condition": 1.0,
+            "temporal": 1.0,
+            "qualifier": 1.0,
+        },
+        {
+            "relation": 1.1,
+            "condition": 1.0,
+            "temporal": 1.0,
+            "qualifier": 1.0,
+        },
+    ],
+)
+def test_invalid_stored_components_recompute_from_usable_raw_packet(stored):
+    packet = {
+        "score_components": stored,
+        "source_year": 2025,
+        "valid_status": "current",
+        "assertions": [
+            {
+                "relation": "RECOMMENDED_TREATMENT",
+                "modality": "recommended",
+                "polarity": "positive",
+            }
+        ],
+    }
+    row = _row(
+        only="B",
+        kg="A",
+        packets=[packet],
+        support={"A": 0.4, "B": 0.1},
+        confidence=0.75,
+    )
+
+    result = replay_rows([row], GateThresholds(0.2, 0.2, 1.0))
+
+    assert result["kg_used"] == 1
+    assert result["coverage_provenance"]["coverage_source_counts"][
+        "recomputed_invalid_stored_components_v1"
+    ] == 1
+
+
+def test_invalid_stored_components_without_usable_raw_packet_are_unavailable():
+    row = _row(packets=[{"score_components": None}], confidence=0.75)
+
+    result = replay_rows([row], GateThresholds(min_coverage=0.5))
+
+    assert result["kg_used"] == 0
+    assert result["coverage_provenance"]["coverage_source_counts"]["unavailable"] == 1
+
+
+def test_invalid_stored_components_with_malformed_raw_fields_are_unavailable():
+    row = _row(
+        packets=[{"score_components": None, "assertions": "not-a-list"}],
+        confidence=0.75,
+    )
+
+    result = replay_rows([row], GateThresholds(min_coverage=0.5))
+
+    assert result["coverage_provenance"]["coverage_source_counts"]["unavailable"] == 1
+
+
+def test_answer_labels_are_normalized_and_missing_is_valid_is_compatible():
+    row = _row(only=" a ", kg="B")
+    del row["only_llm"]["is_valid"]
+
+    result = replay_rows([row], GateThresholds())
+
+    assert result["correct"] == 1
+
+
+def test_explicitly_invalid_cached_answer_counts_as_incorrect():
+    row = _row(only="A", kg="B")
+    row["only_llm"]["is_valid"] = False
+
+    result = replay_rows([row], GateThresholds())
+
+    assert result["correct"] == 0
 
 
 def test_cli_writes_deterministic_replay_artifacts_without_summary_file(tmp_path):
@@ -419,4 +526,27 @@ def test_cli_writes_deterministic_replay_artifacts_without_summary_file(tmp_path
     )
     assert failed.returncode == 1
     assert "No threshold triple" in failed.stderr
+    assert not (out_dir / "selected_thresholds.json").exists()
+
+    results_path.write_text(original, encoding="utf-8")
+    rerun_success = subprocess.run(
+        completed.args,
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert rerun_success.returncode == 0
+    assert (out_dir / "selected_thresholds.json").exists()
+
+    results_path.write_text("{malformed json\n", encoding="utf-8")
+    malformed = subprocess.run(
+        completed.args,
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert malformed.returncode == 2
+    assert "Replay input error" in malformed.stderr
     assert not (out_dir / "selected_thresholds.json").exists()

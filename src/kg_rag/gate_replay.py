@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 import json
+import math
 import re
 from collections.abc import Iterable, Mapping
+from numbers import Real
 from pathlib import Path
 from typing import Any
 
@@ -24,17 +27,29 @@ FEATURE_IMPLEMENTATION_VERSION = "rerank_features_shared_query_v1"
 _COVERAGE_SOURCES = (
     "stored_score_components",
     "recomputed_cached_packet_v1",
+    "recomputed_invalid_stored_components_v1",
     "unavailable",
 )
-_RAW_PACKET_FIELDS = {
-    "claim_id",
-    "claim_text",
+_REQUIRED_COMPONENTS = ("relation", "condition", "temporal", "qualifier")
+_RAW_SEQUENCE_FIELDS = {
     "assertions",
     "matched_assertions",
     "conditions",
     "scoped_conditions",
+    "condition_groups",
+    "scoped_condition_groups",
+}
+_RAW_SCALAR_FIELDS = {
     "source_year",
     "valid_status",
+    "status",
+    "recommendation_grade",
+    "grade",
+    "evidence_level",
+    "evidence_grade",
+    "strength",
+    "modality",
+    "polarity",
 }
 _PREREG_OPTION_SUPPORT = (0.05, 0.10, 0.15, 0.20)
 _PREREG_DISCRIMINATION = (0.05, 0.10, 0.15, 0.20)
@@ -62,7 +77,7 @@ def recompute_cached_score_components(
             name: 0.0
             for name in ("relation", "condition", "temporal", "qualifier")
         }
-    if not isinstance(packet, dict) or not (_RAW_PACKET_FIELDS & packet.keys()):
+    if not _raw_packet_is_usable(question, packet):
         return {
             name: 0.0
             for name in ("relation", "condition", "temporal", "qualifier")
@@ -84,31 +99,47 @@ def recompute_cached_score_components(
         }
 
 
-def load_jsonl(path: str | Path) -> list[dict[str, Any]]:
-    """Load cached evaluation rows without changing the source file."""
+class JsonlSnapshot(list[dict[str, Any]]):
+    """Parsed rows and digest derived from one immutable byte snapshot."""
+
+    def __init__(
+        self, rows: Iterable[dict[str, Any]], *, source: Path, sha256: str
+    ) -> None:
+        super().__init__(rows)
+        self.source = source
+        self.sha256 = sha256
+
+
+def load_jsonl(path: str | Path) -> JsonlSnapshot:
+    """Read once, then parse rows and hash the exact same bytes."""
 
     source = Path(path)
     rows: list[dict[str, Any]] = []
     try:
-        stream = source.open(encoding="utf-8")
+        payload = source.read_bytes()
     except OSError as exc:
         raise ValueError(f"Unable to read cached results {source}: {exc}") from exc
-    with stream:
-        for line_number, line in enumerate(stream, start=1):
-            if not line.strip():
-                continue
-            try:
-                row = json.loads(line)
-            except json.JSONDecodeError as exc:
-                raise ValueError(
-                    f"{source}:{line_number}: invalid JSON: {exc.msg}"
-                ) from exc
-            if not isinstance(row, dict):
-                raise ValueError(
-                    f"{source}:{line_number}: cached row must be a JSON object"
-                )
-            rows.append(row)
-    return rows
+    try:
+        text = payload.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{source}: cached results must be UTF-8") from exc
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"{source}:{line_number}: invalid JSON: {exc.msg}"
+            ) from exc
+        if not isinstance(row, dict):
+            raise ValueError(
+                f"{source}:{line_number}: cached row must be a JSON object"
+            )
+        rows.append(row)
+    return JsonlSnapshot(
+        rows, source=source, sha256=hashlib.sha256(payload).hexdigest()
+    )
 
 
 def _require_mapping(row: Mapping[str, Any], key: str, row_label: str) -> Mapping[str, Any]:
@@ -136,7 +167,7 @@ def _validated_row(row: Any, index: int) -> tuple[Any, Any, Mapping[str, Any]]:
             raise ValueError(
                 f"{row_label}.{answer_key}.answer must be a string or null"
             )
-        if not isinstance(answer.get("is_valid"), bool):
+        if "is_valid" in answer and not isinstance(answer["is_valid"], bool):
             raise ValueError(f"{row_label}.{answer_key}.is_valid must be boolean")
     packets = retrieval.get("evidence_packets")
     if not isinstance(packets, list):
@@ -162,21 +193,67 @@ def _validated_row(row: Any, index: int) -> tuple[Any, Any, Mapping[str, Any]]:
 
 
 def _zero_components() -> dict[str, float]:
-    return {name: 0.0 for name in ("relation", "condition", "temporal", "qualifier")}
+    return {name: 0.0 for name in _REQUIRED_COMPONENTS}
+
+
+def _valid_stored_components(value: Any) -> bool:
+    if not isinstance(value, Mapping):
+        return False
+    for name in _REQUIRED_COMPONENTS:
+        component = value.get(name)
+        if (
+            isinstance(component, bool)
+            or not isinstance(component, Real)
+            or not math.isfinite(float(component))
+            or not 0.0 <= float(component) <= 1.0
+        ):
+            return False
+    return True
+
+
+def _raw_packet_is_usable(question: Any, packet: Any) -> bool:
+    if (
+        not isinstance(question, str)
+        or not question.strip()
+        or not isinstance(packet, dict)
+    ):
+        return False
+    for field in _RAW_SEQUENCE_FIELDS & packet.keys():
+        value = packet[field]
+        if not isinstance(value, list) or any(
+            not isinstance(item, Mapping) for item in value
+        ):
+            return False
+    if "source_year" in packet:
+        source_year = packet["source_year"]
+        if isinstance(source_year, bool) or not isinstance(source_year, (int, str)):
+            return False
+        try:
+            int(source_year)
+        except ValueError:
+            return False
+    for field in {"valid_status", "status"} & packet.keys():
+        status = getattr(packet[field], "value", packet[field])
+        if not isinstance(status, str) or not status.strip():
+            return False
+    has_sequence = bool(_RAW_SEQUENCE_FIELDS & packet.keys())
+    has_scalar = any(packet.get(field) not in (None, "") for field in _RAW_SCALAR_FIELDS)
+    return has_sequence or has_scalar
 
 
 def _prepared_packet(question: Any, packet: Any) -> tuple[dict[str, Any], str]:
-    if isinstance(packet, dict) and "score_components" in packet:
+    has_stored = isinstance(packet, dict) and "score_components" in packet
+    if has_stored and _valid_stored_components(packet["score_components"]):
         return dict(packet), "stored_score_components"
-    if (
-        isinstance(question, str)
-        and question.strip()
-        and isinstance(packet, dict)
-        and bool(_RAW_PACKET_FIELDS & packet.keys())
-    ):
+    if _raw_packet_is_usable(question, packet):
         prepared = dict(packet)
         prepared["score_components"] = recompute_cached_score_components(question, packet)
-        return prepared, "recomputed_cached_packet_v1"
+        source = (
+            "recomputed_invalid_stored_components_v1"
+            if has_stored
+            else "recomputed_cached_packet_v1"
+        )
+        return prepared, source
     prepared = dict(packet) if isinstance(packet, dict) else {}
     prepared["score_components"] = _zero_components()
     return prepared, "unavailable"
@@ -221,13 +298,38 @@ def _coverage_provenance(
         if used_sources
         else "no_evidence_packets"
     )
+    reported_counts = dict(counts)
+    if not reported_counts["recomputed_invalid_stored_components_v1"]:
+        del reported_counts["recomputed_invalid_stored_components_v1"]
     return {
-        "coverage_source_counts": dict(counts),
+        "coverage_source_counts": reported_counts,
         "coverage_source_mode": mode,
         "feature_implementation_version": FEATURE_IMPLEMENTATION_VERSION,
         "input_sha256": input_sha256.lower() if input_sha256 else None,
         "legacy_evidence_status_ignored": True,
     }
+
+
+def _resolved_input_sha256(
+    rows: Iterable[dict[str, Any]], explicit_sha256: str | None
+) -> str | None:
+    if explicit_sha256 is not None and not isinstance(explicit_sha256, str):
+        raise ValueError("input_sha256 must be a hexadecimal string")
+    snapshot_sha256 = getattr(rows, "sha256", None)
+    if (
+        explicit_sha256 is not None
+        and snapshot_sha256 is not None
+        and explicit_sha256.lower() != str(snapshot_sha256).lower()
+    ):
+        raise ValueError("input_sha256 does not match the loaded JSONL snapshot")
+    return explicit_sha256 or snapshot_sha256
+
+
+def _normalized_answer(answer: Mapping[str, Any]) -> str | None:
+    if answer.get("is_valid") is False:
+        return None
+    raw = answer.get("answer")
+    return raw.strip().upper() if isinstance(raw, str) and raw.strip() else None
 
 
 def _replay_prepared(
@@ -239,10 +341,10 @@ def _replay_prepared(
     correction_total = correction_retained = 0
     harm_total = harm_detected = 0
     for row in rows:
-        only_answer = row["only_llm"].get("answer")
-        kg_answer = row["kg_llm"].get("answer")
+        only_answer = _normalized_answer(row["only_llm"])
+        kg_answer = _normalized_answer(row["kg_llm"])
         retrieval = row["kg_retrieval"]
-        correct_answer = row["correct_answer"]
+        correct_answer = row["correct_answer"].strip().upper()
         only_correct = only_answer == correct_answer
         kg_correct = kg_answer == correct_answer
         if not only_correct and kg_correct:
@@ -295,8 +397,9 @@ def replay_rows(
 
     if not isinstance(thresholds, GateThresholds):
         raise TypeError("thresholds must be a GateThresholds instance")
+    resolved_sha256 = _resolved_input_sha256(rows, input_sha256)
     prepared_rows, counts = _prepare_rows(rows)
-    provenance = _coverage_provenance(counts, input_sha256)
+    provenance = _coverage_provenance(counts, resolved_sha256)
     return _replay_prepared(prepared_rows, thresholds, provenance)
 
 
@@ -324,8 +427,9 @@ def grid_search(
 ) -> list[dict[str, Any]]:
     """Evaluate unique threshold triples in deterministic ascending order."""
 
+    resolved_sha256 = _resolved_input_sha256(rows, input_sha256)
     cached_rows, counts = _prepare_rows(rows)
-    provenance = _coverage_provenance(counts, input_sha256)
+    provenance = _coverage_provenance(counts, resolved_sha256)
     unique: dict[tuple[float, float, float], GateThresholds] = {}
     for candidate in candidates:
         thresholds = _coerce_thresholds(candidate)
