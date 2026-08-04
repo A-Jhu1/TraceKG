@@ -261,6 +261,18 @@ coverage \ge \tau_c
 
 ### 6.6 离线回放
 
+旧版 433 题缓存不包含新版 `score_components`。离线回放必须忽略旧字段
+`evidence_status`，并使用缓存中的原始题干和证据包，按当前
+`relation_feature`、`condition_feature`、`temporal_feature` 和
+`qualifier_feature` 实现重新计算四项覆盖分量；时间分量使用
+`classify_temporal_intent` 的分类结果。重算仅生成内存中的临时副本，不得修改
+源缓存。若缓存已含 `score_components`，直接采用已存值；若题干或原始证据包
+缺失或格式错误，则覆盖率保守记为 0。
+
+回放产物必须记录输入 SHA-256、覆盖分量来源计数、来源模式、特征实现版本以及
+“旧 `evidence_status` 已忽略”的审计标记。阈值搜索仍严格限定为 6.5 节预注册
+的 4×4×4 共 64 个组合，不因旧缓存兼容而增加零阈值或其他候选。
+
 现有 433 题已经保存 Only LLM、KG LLM、证据状态和判别指标，因此门控阈值可以先离线回放，不重新调用模型：
 
 ```text

@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
-import itertools
 import json
 import math
 import sys
@@ -17,13 +16,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.kg_rag.evidence_gate import GateThresholds
-from src.kg_rag.gate_replay import grid_search, load_jsonl
-
-
-DEFAULT_OPTION_SUPPORT = (0.0, 0.05, 0.10, 0.15, 0.20)
-DEFAULT_DISCRIMINATION = (0.0, 0.05, 0.10, 0.15, 0.20, 0.30)
-DEFAULT_COVERAGE = (0.0, 0.25, 0.50, 0.67, 0.75, 1.0)
+from src.kg_rag.gate_replay import (
+    grid_search,
+    load_jsonl,
+    preregistered_threshold_candidates,
+)
 
 
 def _unit_interval(value: str) -> float:
@@ -94,6 +91,7 @@ def _write_artifacts(
     selected: dict[str, Any] | None,
     *,
     source: Path,
+    source_sha256: str,
     row_count: int,
     constraints: dict[str, float],
 ) -> None:
@@ -129,11 +127,12 @@ def _write_artifacts(
             "schema_version": 1,
             "input": {
                 "path": str(source),
-                "sha256": _sha256(source),
+                "sha256": source_sha256,
                 "row_count": row_count,
             },
             "thresholds": selected["thresholds"],
             "metrics": selected["metrics"],
+            "coverage_provenance": selected["metrics"]["coverage_provenance"],
             "constraints": constraints,
         }
         _write_json(output_dir / "selected_thresholds.json", payload)
@@ -166,13 +165,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         rows = load_jsonl(source)
         if not rows:
             raise ValueError("cached results contain no rows")
-        candidates = (
-            GateThresholds(option_support, discrimination, coverage)
-            for option_support, discrimination, coverage in itertools.product(
-                DEFAULT_OPTION_SUPPORT, DEFAULT_DISCRIMINATION, DEFAULT_COVERAGE
+        source_sha256 = _sha256(source)
+        entries = [
+            _enrich(entry)
+            for entry in grid_search(
+                rows,
+                preregistered_threshold_candidates(),
+                input_sha256=source_sha256,
             )
-        )
-        entries = [_enrich(entry) for entry in grid_search(rows, candidates)]
+        ]
     except (TypeError, ValueError) as exc:
         print(f"Replay input error: {exc}", file=sys.stderr)
         return 2
@@ -201,6 +202,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ranked,
         selected,
         source=source,
+        source_sha256=source_sha256,
         row_count=len(rows),
         constraints=constraints,
     )

@@ -865,6 +865,16 @@ git commit -m "feat: add evidence sufficiency routing gate"
 
 ### Task 5: Replay gate thresholds over cached 433-question outputs
 
+> Legacy-cache compatibility discovered during implementation: the frozen 433-row
+> cache predates `score_components`. Replay must ignore legacy `evidence_status` and
+> recompute relation/condition/temporal/qualifier components from the stored shared
+> question and raw cached packet using the current feature functions, on ephemeral
+> copies only. Stored `score_components` take precedence; malformed/missing raw input
+> yields zero coverage. Record source counts/mode, feature-version marker, ignored
+> legacy-status marker, and input SHA-256 in replay artifacts. The preregistered grid
+> remains exactly 4×4×4 = 64 combinations: support and discrimination each
+> `{0.05, 0.10, 0.15, 0.20}`, coverage `{0.50, 0.67, 0.75, 1.00}`.
+
 **Files:**
 - Create: `src/kg_rag/gate_replay.py`
 - Create: `scripts/replay_evidence_gate.py`

@@ -9,7 +9,14 @@ from pathlib import Path
 import pytest
 
 from src.kg_rag.evidence_gate import GateThresholds
-from src.kg_rag.gate_replay import grid_search, load_jsonl, replay_rows
+from src.kg_rag.gate_replay import (
+    FEATURE_IMPLEMENTATION_VERSION,
+    grid_search,
+    load_jsonl,
+    preregistered_threshold_candidates,
+    recompute_cached_score_components,
+    replay_rows,
+)
 
 
 def _row(
@@ -24,6 +31,7 @@ def _row(
 ) -> dict:
     return {
         "question_id": question_id,
+        "question": "What treatment is recommended currently for adults?",
         "correct_answer": correct,
         "only_llm": {"answer": only, "is_valid": True},
         "kg_llm": {"answer": kg, "is_valid": True},
@@ -125,6 +133,122 @@ def test_new_discrimination_key_takes_precedence_over_legacy_alias():
     assert result["kg_used"] == 0
 
 
+def test_legacy_packet_recomputes_all_four_features_without_mutating_source():
+    packet = {
+        "source_year": 2025,
+        "valid_status": "current",
+        "assertions": [
+            {
+                "relation": "RECOMMENDED_TREATMENT",
+                "modality": "recommended",
+                "polarity": "positive",
+            }
+        ],
+        "conditions": [],
+    }
+    before = copy.deepcopy(packet)
+
+    components = recompute_cached_score_components(
+        "What treatment is recommended currently for adults?", packet
+    )
+
+    assert components == {
+        "relation": 1.0,
+        "condition": 1.0,
+        "temporal": 1.0,
+        "qualifier": 1.0,
+    }
+    assert packet == before
+
+
+def test_legacy_recompute_passes_classified_evolution_intent_to_temporal_feature():
+    packet = {
+        "claim_id": "C-OLD",
+        "source_year": 2021,
+        "valid_status": "obsolete",
+    }
+
+    components = recompute_cached_score_components(
+        "What was the evolution of the treatment recommendation?", packet
+    )
+
+    assert components["temporal"] == 0.75
+
+
+def test_replay_recomputes_missing_components_and_audits_provenance():
+    row = _row(
+        only="B",
+        kg="A",
+        packets=[
+            {
+                "source_year": 2025,
+                "valid_status": "current",
+                "assertions": [
+                    {
+                        "relation": "RECOMMENDED_TREATMENT",
+                        "modality": "recommended",
+                        "polarity": "positive",
+                    }
+                ],
+            }
+        ],
+        support={"A": 0.4, "B": 0.1},
+        confidence=0.75,
+    )
+
+    result = replay_rows(
+        [row],
+        GateThresholds(0.2, 0.2, 1.0),
+        input_sha256="a" * 64,
+    )
+
+    assert result["kg_used"] == 1
+    assert result["coverage_provenance"] == {
+        "coverage_source_counts": {
+            "recomputed_cached_packet_v1": 1,
+            "stored_score_components": 0,
+            "unavailable": 0,
+        },
+        "coverage_source_mode": "recomputed_cached_packet_v1",
+        "feature_implementation_version": FEATURE_IMPLEMENTATION_VERSION,
+        "input_sha256": "a" * 64,
+        "legacy_evidence_status_ignored": True,
+    }
+
+
+def test_stored_score_components_win_over_recomputable_raw_packet():
+    packet = {
+        "score_components": {
+            "relation": 0.0,
+            "condition": 0.0,
+            "temporal": 0.0,
+            "qualifier": 0.0,
+        },
+        "source_year": 2025,
+        "valid_status": "current",
+        "assertions": [{"relation": "RECOMMENDED_TREATMENT"}],
+    }
+    row = _row(packets=[packet], support={"A": 0.4, "B": 0.1}, confidence=0.75)
+
+    result = replay_rows([row], GateThresholds(0.2, 0.2, 0.5))
+
+    assert result["kg_used"] == 0
+    assert result["coverage_provenance"]["coverage_source_mode"] == "stored_score_components"
+
+
+def test_legacy_evidence_status_is_not_mapped_to_coverage():
+    row = _row(packets=[], support={"A": 0.4, "B": 0.1}, confidence=0.75)
+    row.pop("question")
+    row["kg_retrieval"]["evidence_packets"] = ["malformed packet"]
+    row["kg_retrieval"]["evidence_status"] = "sufficient"
+
+    result = replay_rows([row], GateThresholds(0.2, 0.2, 0.5))
+
+    assert result["kg_used"] == 0
+    assert result["coverage_provenance"]["coverage_source_counts"]["unavailable"] == 1
+    assert result["coverage_provenance"]["legacy_evidence_status_ignored"] is True
+
+
 def test_replay_does_not_mutate_source_rows():
     rows = [_row(packets=[_complete_packet()], confidence=0.5)]
     before = copy.deepcopy(rows)
@@ -182,6 +306,30 @@ def test_grid_search_is_deterministic_and_finite_safe():
     assert all(math.isfinite(entry["metrics"]["accuracy"]) for entry in first)
 
 
+def test_preregistered_grid_is_exact_and_contains_64_candidates():
+    candidates = preregistered_threshold_candidates()
+
+    assert len(candidates) == 64
+    assert {candidate.min_option_support for candidate in candidates} == {
+        0.05,
+        0.10,
+        0.15,
+        0.20,
+    }
+    assert {candidate.min_discrimination for candidate in candidates} == {
+        0.05,
+        0.10,
+        0.15,
+        0.20,
+    }
+    assert {candidate.min_coverage for candidate in candidates} == {
+        0.50,
+        0.67,
+        0.75,
+        1.00,
+    }
+
+
 def test_cli_writes_deterministic_replay_artifacts_without_summary_file(tmp_path):
     results_path = tmp_path / "cached.jsonl"
     row = _row(
@@ -225,6 +373,17 @@ def test_cli_writes_deterministic_replay_artifacts_without_summary_file(tmp_path
     ]
     selected = json.loads((out_dir / "selected_thresholds.json").read_text("utf-8"))
     assert selected["input"]["sha256"]
+    assert selected["coverage_provenance"]["input_sha256"] == selected["input"]["sha256"]
+    assert selected["coverage_provenance"]["legacy_evidence_status_ignored"] is True
+    grid_lines = (out_dir / "grid_results.jsonl").read_text("utf-8").splitlines()
+    assert len(grid_lines) == 64
+    assert all(
+        json.loads(line)["metrics"]["coverage_provenance"][
+            "feature_implementation_version"
+        ]
+        == FEATURE_IMPLEMENTATION_VERSION
+        for line in grid_lines
+    )
     assert selected["constraints"] == {
         "min_correction_retention": 0.0,
         "min_harm_detection": 0.0,
