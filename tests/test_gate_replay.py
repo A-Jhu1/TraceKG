@@ -3,6 +3,7 @@ import csv
 import hashlib
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -435,6 +436,85 @@ def test_explicitly_invalid_cached_answer_counts_as_incorrect():
     result = replay_rows([row], GateThresholds())
 
     assert result["correct"] == 0
+
+
+@pytest.mark.parametrize(
+    "artifact_name",
+    ["grid_results.jsonl", "accuracy_coverage.csv", "selected_thresholds.json"],
+)
+def test_cli_rejects_direct_input_artifact_collision_without_mutation(
+    tmp_path, artifact_name
+):
+    out_dir = tmp_path / "replay"
+    out_dir.mkdir()
+    artifact_paths = {
+        name: out_dir / name
+        for name in (
+            "grid_results.jsonl",
+            "accuracy_coverage.csv",
+            "selected_thresholds.json",
+        )
+    }
+    for name, path in artifact_paths.items():
+        path.write_bytes(f"existing:{name}".encode())
+    results_path = artifact_paths[artifact_name]
+    before = {name: path.read_bytes() for name, path in artifact_paths.items()}
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "scripts/replay_evidence_gate.py",
+            "--results",
+            str(results_path),
+            "--out",
+            str(out_dir),
+        ],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 2
+    assert "path collision" in completed.stderr.lower()
+    assert {name: path.read_bytes() for name, path in artifact_paths.items()} == before
+
+
+def test_cli_rejects_hardlink_input_alias_without_mutation(tmp_path):
+    source = tmp_path / "cached.jsonl"
+    source.write_bytes(b"source-cache-bytes\n")
+    out_dir = tmp_path / "replay"
+    out_dir.mkdir()
+    grid_path = out_dir / "grid_results.jsonl"
+    try:
+        os.link(source, grid_path)
+    except OSError as exc:
+        pytest.skip(f"hardlink creation denied by test environment: {exc}")
+    csv_path = out_dir / "accuracy_coverage.csv"
+    selected_path = out_dir / "selected_thresholds.json"
+    csv_path.write_bytes(b"old-csv")
+    selected_path.write_bytes(b"old-selection")
+    paths = [source, grid_path, csv_path, selected_path]
+    before = [path.read_bytes() for path in paths]
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "scripts/replay_evidence_gate.py",
+            "--results",
+            str(source),
+            "--out",
+            str(out_dir),
+        ],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 2
+    assert "path collision" in completed.stderr.lower()
+    assert [path.read_bytes() for path in paths] == before
 
 
 def test_cli_writes_deterministic_replay_artifacts_without_summary_file(tmp_path):

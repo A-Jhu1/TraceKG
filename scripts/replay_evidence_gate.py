@@ -24,6 +24,13 @@ from src.kg_rag.gate_replay import (
 )
 
 
+_ARTIFACT_NAMES = (
+    "grid_results.jsonl",
+    "accuracy_coverage.csv",
+    "selected_thresholds.json",
+)
+
+
 def _unit_interval(value: str) -> float:
     try:
         number = float(value)
@@ -85,6 +92,32 @@ def _invalidate_selection(output_dir: Path) -> None:
     selection = output_dir / "selected_thresholds.json"
     if selection.exists() or selection.is_symlink():
         selection.unlink()
+
+
+def _validate_path_separation(source: Path, output_dir: Path) -> None:
+    """Reject input aliases before any output mutation can occur."""
+
+    artifacts = [output_dir / name for name in _ARTIFACT_NAMES]
+    try:
+        resolved_source = source.resolve(strict=False)
+        resolved_artifacts = [path.resolve(strict=False) for path in artifacts]
+    except (OSError, RuntimeError) as exc:
+        raise ValueError(f"unable to resolve replay paths safely: {exc}") from exc
+
+    for artifact, resolved_artifact in zip(artifacts, resolved_artifacts):
+        aliases = resolved_source == resolved_artifact
+        if not aliases and source.exists() and artifact.exists():
+            try:
+                aliases = os.path.samefile(source, artifact)
+            except OSError as exc:
+                raise ValueError(
+                    f"unable to compare input with output artifact {artifact}: {exc}"
+                ) from exc
+        if aliases:
+            raise ValueError(
+                "gate replay path collision: input "
+                f"{source} aliases output artifact {artifact}"
+            )
 
 
 def _temporary_sibling(output_dir: Path, artifact_name: str) -> Path:
@@ -194,6 +227,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     source = Path(args.results)
     output_dir = Path(args.out)
+    try:
+        _validate_path_separation(source, output_dir)
+    except ValueError as exc:
+        print(f"Replay path error: {exc}", file=sys.stderr)
+        return 2
     try:
         _invalidate_selection(output_dir)
         rows = load_jsonl(source)
