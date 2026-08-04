@@ -1,0 +1,66 @@
+# 人工时序 KG 问答基准编制协议
+
+该目录用于保存人工编写、独立复核并冻结的时序 KG 问答基准。当前任务只定义格式和审核流程；题目不得由当前检索器的输出自动标注，也不得把当前排名当作 gold evidence。
+
+## 固定数据划分
+
+| 类别 | Development | Test |
+|---|---:|---:|
+| 当前指南问题（`current_guideline`） | 15 | 45 |
+| 条件/限定词问题（`condition_qualifier`） | 10 | 30 |
+| 时序问题（`historical_snapshot` 或 `evolution`） | 10 | 30 |
+| KG 范围外/证据不足（`out_of_scope`） | 5 | 15 |
+| 合计 | 40 | 120 |
+
+开发集只用于选择重排序权重、Evidence Gate 阈值和提示词。测试集冻结后只能用于最终报告，不能用于任何参数选择。
+
+## 必填字段
+
+每行是一个 JSON 对象，必须包含：
+
+- 题目标识与内容：`question_id`、非空 `question`、严格按 A、B、C、D 排列的四个非空 `options`、单一 `correct_answer`；
+- 类型：`question_type`、`temporal_intent`、`split`；
+- Gold KG 标注：`expected_claim_ids`、`expected_lineage_id`、`expected_source_years`、`expected_change_type`、`expected_kg_support`；
+- 适用性：`required_conditions`、`required_qualifiers`；
+- 人工证据：`gold_rationale`、`evidence_spans`。
+
+时间意图必须和运行时代码一致，只能取 `CURRENT`、`HISTORICAL`、`EVOLUTION`。旧写法 `HISTORY` 已废弃，校验器会明确拒绝。`historical_snapshot` 对应 `HISTORICAL`，`evolution` 对应 `EVOLUTION`，其余类型对应 `CURRENT`。
+
+`SUFFICIENT` 题必须有至少一个真实 Claim ID、lineage、非空 rationale，并提供人工核验的 evidence span。每个 span 至少包含 `source_year`、`statement_id`、原文 `text` 和 `reviewed_by`，且覆盖全部 `expected_source_years`。`INSUFFICIENT` 题必须使用 `expected_claim_ids=[]` 和 `evidence_spans=[]`。`EVOLUTION` 题必须提供严格递增的两个年份，并将 `expected_change_type` 设为 `ADDED`、`REMOVED`、`STRENGTHENED`、`WEAKENED`、`MODIFIED` 或 `UNCHANGED`；其他题的该字段必须为 `null`。
+
+## 可选的严格审计字段
+
+存在下列字段时，校验器会检查完整结构和交叉一致性：
+
+- `acceptable_claim_paths`：按 `historical`、`current`、`evolution` 分类的可接受 Claim ID 路径；演化路径至少含旧、新两个 Claim；
+- `expected_temporal_statuses`：Claim ID 到 KG `ValidStatus` 的映射；
+- `expected_versions`：Claim ID 到 `{source_year, version}` 的映射；
+- `hard_negative_claim_ids`：真实但不应命中的版本、条件或极性干扰 Claim，必须与 gold/可接受路径互斥；
+- `provenance`：至少记录 `source_guideline` 与 `source_path`；
+- `annotators`：记录 `author_id`、独立的 `reviewer_id`、`review_status`，如需仲裁则加独立 `adjudicator_id`；
+- `metrics`：人工置信度等 `[0, 1]` 有限数；拒绝 NaN、Infinity、布尔值和越界值。
+
+示例：
+
+```json
+{"question_id":"TEMP_001","question":"According to KDIGO 2021, which recommendation was active?","options":{"A":"Recommendation A","B":"Recommendation B","C":"Recommendation C","D":"Recommendation D"},"correct_answer":"A","question_type":"historical_snapshot","temporal_intent":"HISTORICAL","expected_claim_ids":["C2021"],"expected_lineage_id":"L1","expected_source_years":[2021],"expected_change_type":null,"expected_kg_support":"SUFFICIENT","required_conditions":[],"required_qualifiers":[],"gold_rationale":"The 2021 source explicitly supports option A.","evidence_spans":[{"source_year":2021,"statement_id":"1.1","text":"Recommendation A","reviewed_by":"reviewer-01"}],"split":"development","acceptable_claim_paths":{"historical":[["C2021"]]},"expected_temporal_statuses":{"C2021":"historical_support"},"expected_versions":{"C2021":{"source_year":2021,"version":"KDIGO-2021"}},"hard_negative_claim_ids":["C2025-CONFLICT"],"provenance":{"source_guideline":"KDIGO 2021","source_path":"guidelines/kdigo-2021.pdf"},"annotators":{"author_id":"author-01","reviewer_id":"reviewer-01","review_status":"AGREED"},"metrics":{"annotation_confidence":1.0}}
+```
+
+## 防泄漏与人工审核
+
+划分以 lineage 为最小单位：同一 lineage 的全部版本、改写题、来源表述和相关 Claim 只能进入一个 split。校验器还会阻止跨 split 的 Claim ID、lineage 和规范化题干重叠，并阻止全局重复 `question_id`。
+
+每道题先由作者依据原始指南编写，再由另一名复核者独立检查答案、Claim、年份、条件、限定词、证据原文和 hard negative。两人一致时将 `review_status` 记为 `AGREED`；出现分歧时由第三位独立仲裁者依据原始来源裁决，记录 `adjudicator_id` 并将状态记为 `ADJUDICATED`。若客观上只能由一名研究者完成，应采用有时间间隔的第二轮盲审，在论文中披露这一限制，且不能伪造独立 annotator ID。
+
+测试题编写、复核和仲裁期间，所有人员均不得查看 BM25、当前 KG、改进 KG 或 LLM 的检索排名与答案。测试文件冻结后保存 SHA-256；检索结果不得反向写回 gold 标注。
+
+## 校验命令
+
+```powershell
+python scripts/validate_manual_temporal_benchmark.py `
+  --development qa/manual_temporal_benchmark/development_40.jsonl `
+  --test qa/manual_temporal_benchmark/test_120.jsonl `
+  --manifest-out qa/manual_temporal_benchmark/manifest.json
+```
+
+无效 JSON 或记录会输出确定性的 `文件:行号:字段错误` 并以非零状态退出。成功后 manifest 记录两个 split 的 SHA-256、记录数和四类计数。

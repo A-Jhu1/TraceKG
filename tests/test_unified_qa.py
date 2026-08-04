@@ -73,6 +73,60 @@ def test_normalize_guideline_record_uses_unified_schema():
     validate_record(record)
 
 
+def test_normalize_record_preserves_manual_temporal_annotations():
+    row = {
+        "question_id": "TEMP_001",
+        "question": "How did the recommendation change?",
+        "options": ["A", "B", "C", "D"],
+        "correct_answer": "B",
+        "expected_claim_ids": ["C2021", "C2025"],
+        "expected_lineage_id": "L1",
+        "expected_source_years": [2021, 2025],
+        "expected_change_type": "STRENGTHENED",
+        "expected_kg_support": "SUFFICIENT",
+        "required_conditions": ["adult"],
+        "required_qualifiers": ["recommendation_grade"],
+        "temporal_intent": "EVOLUTION",
+        "gold_rationale": "The recommendation was strengthened in 2025.",
+        "evidence_spans": [{"source_year": 2025, "text": "New text"}],
+        "acceptable_claim_paths": {"evolution": [["C2021", "C2025"]]},
+        "expected_temporal_statuses": {"C2021": "superseded", "C2025": "current"},
+        "expected_versions": {
+            "C2021": {"source_year": 2021, "version": "KDIGO-2021"}
+        },
+        "hard_negative_claim_ids": ["C2012"],
+        "provenance": {"source_guideline": "KDIGO"},
+        "annotators": {"author_id": "a", "reviewer_id": "b"},
+        "metrics": {"annotation_confidence": 0.9},
+    }
+    spec = DatasetSpec(
+        dataset_id="manual_temporal",
+        name="Manual temporal benchmark",
+        group="manual_temporal",
+        role="development",
+        source_path="qa/manual_temporal_benchmark/development_40.jsonl",
+        output_file="manual_temporal.jsonl",
+        expected_count=1,
+    )
+
+    record = normalize_record(row, spec=spec, row_index=1)
+
+    expected_annotations = {
+        "expected_lineage_id": "L1",
+        "expected_source_years": [2021, 2025],
+        "expected_change_type": "STRENGTHENED",
+        "expected_kg_support": "SUFFICIENT",
+        "required_conditions": ["adult"],
+        "required_qualifiers": ["recommendation_grade"],
+        "temporal_intent": "EVOLUTION",
+        "acceptable_claim_paths": {"evolution": [["C2021", "C2025"]]},
+        "hard_negative_claim_ids": ["C2012"],
+    }
+    assert expected_annotations.items() <= record["annotations"].items()
+    assert record["content"]["gold_rationale"].startswith("The recommendation")
+    assert record["content"]["evidence_spans"][0]["source_year"] == 2025
+
+
 def test_normalize_translated_record_preserves_five_options_and_answer():
     row = {
         "stem": "Which statement is correct?",
