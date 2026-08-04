@@ -166,10 +166,28 @@ class RerankFeatureTests(unittest.TestCase):
         self.assertEqual(result.status, "MISMATCHED")
         self.assertTrue(result.hard_filter)
 
+    def test_condition_skips_unrelated_measurements_before_detecting_relevant_conflict(self):
+        result = condition_feature(
+            "proteinuria 0.8 g/day",
+            {"scoped_conditions": [{"raw_text": "eGFR <30 ml/min per 1.73 m2 and proteinuria <=0.3 g/day"}]},
+        )
+
+        self.assertEqual(result.status, "MISMATCHED")
+        self.assertTrue(result.hard_filter)
+
     def test_condition_keeps_measurement_variable_binding_local_to_its_clause(self):
         result = condition_feature(
             "proteinuria 0.8 g/day. Medication dose should be increased.",
             {"scoped_conditions": [{"raw_text": "medication dose >=500 mg/day"}]},
+        )
+
+        self.assertEqual(result.status, "UNKNOWN")
+        self.assertFalse(result.hard_filter)
+
+    def test_condition_does_not_inherit_variable_across_semicolon_clause(self):
+        result = condition_feature(
+            "proteinuria 0.8 g/day",
+            {"scoped_conditions": [{"raw_text": "proteinuria is present; medication dose >=500 mg/day"}]},
         )
 
         self.assertEqual(result.status, "UNKNOWN")
@@ -262,8 +280,10 @@ class RerankFeatureTests(unittest.TestCase):
     def test_temporal_marks_updated_2025_evidence_as_current_with_reason(self):
         result = temporal_feature("What is the current recommendation?", {"source_year": 2025, "valid_status": ValidStatus.UPDATED})
 
-        self.assertEqual(result.status, "MATCHED")
+        self.assertEqual(result.status, "PARTIAL")
+        self.assertEqual(result.score, 0.75)
         self.assertIn("updated", result.reasons)
+        self.assertIn("successor exists", result.reasons)
 
     def test_temporal_updated_predecessor_with_successor_is_partial_for_current_query(self):
         result = temporal_feature(

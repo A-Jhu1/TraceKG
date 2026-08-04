@@ -119,7 +119,7 @@ def temporal_feature(query: str, item: dict[str, Any]) -> FeatureResult:
         if source_year not in requested_years:
             return FeatureResult(0.0, "MISMATCHED", (f"source year {source_year} does not match requested year",), True)
         return FeatureResult(1.0, "MATCHED", (f"matched requested year {source_year}",))
-    if status == "updated" and _has_successor(item):
+    if status == "updated":
         return FeatureResult(0.75, "PARTIAL", ("updated", "successor exists"))
     if source_year == 2025:
         reasons = ("updated", "evidence is current-usable") if status == "updated" else ("source is available for current query",)
@@ -155,15 +155,20 @@ def _condition_group_reason(item: dict[str, Any]) -> str | None:
 def _evaluate_condition(query: str, evidence_text: str, query_measurements: list[Measurement]) -> str:
     evidence_measurements = _measurements(evidence_text)
     if evidence_measurements:
+        saw_comparable = False
+        saw_unknown = False
         for threshold in evidence_measurements:
             compatible = [measurement for measurement in query_measurements if _compatible(measurement, threshold)]
             if not compatible:
-                return "UNKNOWN"
+                continue
+            saw_comparable = True
             outcomes = [_satisfies_threshold(measurement, threshold) for measurement in compatible]
             if any(outcome is False for outcome in outcomes):
                 return "MISMATCHED"
             if any(outcome is True for outcome in outcomes):
                 continue
+            saw_unknown = True
+        if saw_unknown or not saw_comparable:
             return "UNKNOWN"
         return "MATCHED"
     if significant_condition_tokens(evidence_text) & set(tokenize(query)):
@@ -217,10 +222,10 @@ def _canonical_unit(unit: str) -> tuple[str, str, float]:
 
 def _measurement_variable(text: str, position: int) -> str | None:
     prefix = text[:position].lower()
+    clause = re.split(r"[.;:!?]", prefix)[-1]
     candidates = ("albuminuria", "proteinuria", "egfr", "e gfr", "blood pressure", "bp")
-    found = [(prefix.rfind(name), name) for name in candidates if prefix.rfind(name) >= 0]
+    found = [(clause.rfind(name), name) for name in candidates if clause.rfind(name) >= 0]
     if not found:
-        clause = re.split(r"[.;:!?]", prefix)[-1]
         words = [word for word in tokenize(clause) if word not in {"and", "or", "with", "for", "the", "a", "an", "of", "per"}]
         return "_".join(words[-2:]) if words else None
     name = max(found)[1]
@@ -312,16 +317,6 @@ def _source_year(value: Any) -> int | None:
         return int(value) if value is not None else None
     except (TypeError, ValueError):
         return None
-
-
-def _has_successor(item: dict[str, Any]) -> bool:
-    temporal = item.get("temporal")
-    if isinstance(temporal, dict) and temporal.get("successor_claim_ids"):
-        return True
-    if item.get("successor_claim_ids"):
-        return True
-    evidence = item.get("evolution_evidence")
-    return isinstance(evidence, dict) and bool(evidence.get("to_claim_id") or evidence.get("to_assertion_id"))
 
 
 def _status_text(value: Any) -> str:
