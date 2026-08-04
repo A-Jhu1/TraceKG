@@ -1,4 +1,4 @@
-from dataclasses import replace
+from dataclasses import fields, replace
 
 import pytest
 
@@ -41,3 +41,12 @@ def test_rrf_only_disables_structured_features():
     assert config.hard_filter_obsolete_current is False
     assert config.enabled_features() == ("retrieval",)
     config.validate()
+
+
+@pytest.mark.parametrize(
+    "field_name",
+    [field.name for field in fields(RerankConfig) if field.name != "weights"],
+)
+def test_config_rejects_non_boolean_switch_values(field_name):
+    with pytest.raises(ValueError, match=field_name):
+        replace(RerankConfig(), **{field_name: "false"}).validate()

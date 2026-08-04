@@ -405,6 +405,37 @@ class RerankFeatureTests(unittest.TestCase):
             ),
         )
 
+    def test_temporal_explicit_current_intent_rejects_invalid_generic_evidence(self):
+        result = temporal_feature(
+            "IgAN treatment",
+            {"source_year": 2021, "valid_status": "superseded"},
+            temporal_intent="CURRENT",
+        )
+
+        self.assertEqual(result.status, "MISMATCHED")
+        self.assertTrue(result.hard_filter)
+
+    def test_temporal_explicit_history_and_evolution_preserve_old_evidence(self):
+        for intent in ("HISTORY", "HISTORICAL", "EVOLUTION"):
+            with self.subTest(intent=intent):
+                result = temporal_feature(
+                    "IgAN treatment",
+                    {"source_year": 2021, "valid_status": "superseded"},
+                    temporal_intent=intent,
+                )
+                self.assertEqual(result.status, "PARTIAL")
+                self.assertFalse(result.hard_filter)
+
+    def test_temporal_explicit_history_still_enforces_requested_year(self):
+        result = temporal_feature(
+            "What did the 2021 guideline recommend?",
+            {"source_year": 2025, "valid_status": "current"},
+            temporal_intent="HISTORY",
+        )
+
+        self.assertEqual(result.status, "MISMATCHED")
+        self.assertTrue(result.hard_filter)
+
     def test_temporal_historical_intent_keeps_old_superseded_evidence_non_hard(self):
         result = temporal_feature("Historically, what was recommended before the update?", {"source_year": 2021, "valid_status": "superseded"})
 

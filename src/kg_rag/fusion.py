@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import math
 import re
 from typing import Any
 
@@ -15,9 +17,23 @@ SOURCE_WEIGHTS = {
     "evolution": 0.55,
 }
 
+# Clinical graph rows own the representative claim structure. Evolution/vector/
+# BM25 may add only temporal sidecars; unknown sources tie-break lexically.
 ITEM_SOURCE_PRIORITY = {
-    "neo4j": 3,
-    "evolution": 2,
+    "graph": 40,
+    "kg": 40,
+    "neo4j": 40,
+    "evolution": 30,
+    "vector": 20,
+    "bm25": 10,
+}
+
+TEMPORAL_SIDECAR_KEYS = {
+    "evolution_evidence",
+    "temporal",
+    "temporal_condition_score",
+    "temporal_policy",
+    "temporal_score",
 }
 
 CONDITION_KEYWORDS = [
@@ -40,11 +56,16 @@ CONDITION_KEYWORDS = [
 ]
 
 
-def clamp01(value: Any) -> float:
+def finite_float(value: Any, *, default: float) -> float:
     try:
         number = float(value)
     except (TypeError, ValueError):
-        return 0.0
+        return default
+    return number if math.isfinite(number) else default
+
+
+def clamp01(value: Any, *, default: float = 0.0) -> float:
+    number = finite_float(value, default=default)
     return max(0.0, min(1.0, number))
 
 
@@ -79,13 +100,13 @@ def relation_match_score(query: str, item: dict[str, Any]) -> float:
 
 
 def version_score(query: str, item: dict[str, Any]) -> float:
-    source_year = item.get("source_year")
+    source_year = _safe_positive_integer(item.get("source_year"))
     explicit_years = re.findall(r"\b(2012|2021|2025)\b", str(query))
     if explicit_years:
-        return 1.0 if str(source_year) in explicit_years else 0.6
+        return 1.0 if source_year is not None and str(source_year) in explicit_years else 0.6
     if source_year is None:
         return 0.8
-    return 1.0 if int(source_year) == 2025 else 0.75
+    return 1.0 if source_year == 2025 else 0.75
 
 
 def rrf_fusion(
@@ -105,23 +126,26 @@ def rrf_fusion(
     config = rerank_config or RerankConfig()
     config.validate()
     by_candidate: dict[str, dict[str, Any]] = {}
-    for source, results in result_lists.items():
+    for source in sorted(result_lists):
+        results = result_lists[source]
         weight = SOURCE_WEIGHTS.get(source, 1.0)
+        source_candidates: dict[str, tuple[int, str, dict[str, Any], dict[str, Any]]] = {}
         for fallback_rank, result in enumerate(results, start=1):
-            item = result.get("item") or {}
-            candidate_id = str(
-                result.get("candidate_id")
-                or item.get("candidate_id")
-                or result.get("assertion_id")
-                or item.get("assertion_id")
-                or result.get("claim_id")
-                or item.get("claim_id")
-                or ""
-            )
+            if not isinstance(result, dict):
+                continue
+            item_value = result.get("item")
+            item = item_value if isinstance(item_value, dict) else {}
+            candidate_id = _candidate_id(result, item)
             if not candidate_id:
                 continue
+            rank = _safe_positive_integer(result.get("rank")) or fallback_rank
+            tie_break = _stable_result_key(result)
+            current = source_candidates.get(candidate_id)
+            if current is None or (rank, tie_break) < (current[0], current[1]):
+                source_candidates[candidate_id] = (rank, tie_break, result, item)
+        for candidate_id in sorted(source_candidates):
+            rank, _, result, item = source_candidates[candidate_id]
             claim_id = str(result.get("claim_id") or item.get("claim_id") or candidate_id)
-            rank = int(result.get("rank") or fallback_rank)
             entry = by_candidate.setdefault(
                 candidate_id,
                 {
@@ -130,30 +154,37 @@ def rrf_fusion(
                     "rrf_score": 0.0,
                     "source_ranks": {},
                     "source_scores": {},
-                    "item": item,
-                    "_item_priority": ITEM_SOURCE_PRIORITY.get(source, 1),
+                    "item": {},
+                    "_source_items": {},
+                    "_source_claim_ids": {},
                 },
             )
             entry["rrf_score"] += weight / (k + rank)
             entry["source_ranks"][source] = rank
             entry["source_scores"][source] = result.get("score")
-            if item:
-                incoming_priority = ITEM_SOURCE_PRIORITY.get(source, 1)
-                if incoming_priority > int(entry["_item_priority"]):
-                    entry["item"] = _merge_candidate_items(item, entry["item"])
-                    entry["_item_priority"] = incoming_priority
-                else:
-                    entry["item"] = _merge_candidate_items(entry["item"], item)
+            entry["_source_items"][source] = item
+            entry["_source_claim_ids"][source] = claim_id
+
+    for entry in by_candidate.values():
+        representative_source, representative_item = _representative_item(entry["_source_items"])
+        entry["item"] = representative_item
+        entry["claim_id"] = entry["_source_claim_ids"].get(
+            representative_source, entry["claim_id"]
+        )
 
     max_rrf = max((float(row["rrf_score"]) for row in by_candidate.values()), default=1.0)
     fused: list[dict[str, Any]] = []
     for entry in by_candidate.values():
-        entry = {key: value for key, value in entry.items() if key != "_item_priority"}
+        entry = {
+            key: value
+            for key, value in entry.items()
+            if key not in {"_source_items", "_source_claim_ids"}
+        }
         item = entry["item"]
-        c_current = clamp01(item.get("C_current", 0.5)) if use_confidence else 1.0
+        c_current = clamp01(item.get("C_current"), default=0.5) if use_confidence else 1.0
         relation = relation_feature(query, item)
         condition = condition_feature(query, item)
-        temporal = temporal_feature(query, item)
+        temporal = temporal_feature(query, item, temporal_intent=temporal_intent)
         qualifier = qualifier_feature(query, item)
         rel_score = relation.score if use_relation else 1.0
         cond_score = condition.score if use_condition else 1.0
@@ -180,7 +211,13 @@ def rrf_fusion(
         hard_filter_reasons = tuple(
             reason
             for name, feature in feature_results.items()
-            for reason in _enabled_hard_filter_reasons(name, feature, config)
+            for reason in _enabled_hard_filter_reasons(
+                name,
+                feature,
+                config,
+                use_condition=use_condition,
+                use_temporal=use_temporal,
+            )
         )
         excluded = bool(config.use_evidence_aware_score and hard_filter_reasons)
         if config.use_evidence_aware_score:
@@ -220,10 +257,17 @@ def _enabled_hard_filter_reasons(
     feature_name: str,
     feature: Any,
     config: RerankConfig,
+    *,
+    use_condition: bool,
+    use_temporal: bool,
 ) -> tuple[str, ...]:
     """Apply the validated per-conflict switches without making soft features exclusive."""
 
     if feature_name not in {"condition", "temporal"} or not feature.hard_filter:
+        return ()
+    if feature_name == "condition" and not use_condition:
+        return ()
+    if feature_name == "temporal" and not use_temporal:
         return ()
     reasons = tuple(feature.reasons)
     if feature_name == "condition":
@@ -243,24 +287,50 @@ def _enabled_hard_filter_reasons(
     return tuple(enabled)
 
 
-def _merge_candidate_items(
-    primary: dict[str, Any],
-    secondary: dict[str, Any],
-) -> dict[str, Any]:
-    """Preserve richer primary provenance while adding missing sidecar metadata."""
+def _candidate_id(result: dict[str, Any], item: dict[str, Any]) -> str:
+    return str(
+        result.get("candidate_id")
+        or item.get("candidate_id")
+        or result.get("assertion_id")
+        or item.get("assertion_id")
+        or result.get("claim_id")
+        or item.get("claim_id")
+        or ""
+    )
 
-    merged = dict(secondary)
-    for key, value in primary.items():
-        if value not in (None, "", [], {}):
-            merged[key] = value
-        elif key not in merged:
-            merged[key] = value
-    for key in ("temporal", "temporal_policy"):
-        primary_value = primary.get(key)
-        secondary_value = secondary.get(key)
-        if isinstance(primary_value, dict) and isinstance(secondary_value, dict):
-            merged[key] = {**secondary_value, **primary_value}
-    return merged
+
+def _safe_positive_integer(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    number = finite_float(value, default=float("nan"))
+    if not math.isfinite(number) or number <= 0 or not number.is_integer():
+        return None
+    return int(number)
+
+
+def _stable_result_key(result: dict[str, Any]) -> str:
+    return json.dumps(result, ensure_ascii=False, sort_keys=True, default=str)
+
+
+def _representative_item(
+    source_items: dict[str, dict[str, Any]],
+) -> tuple[str, dict[str, Any]]:
+    """Select an authoritative source deterministically and add only temporal sidecars."""
+
+    ordered_sources = sorted(
+        source_items,
+        key=lambda source: (-ITEM_SOURCE_PRIORITY.get(source, 0), source),
+    )
+    if not ordered_sources:
+        return "", {}
+    representative_source = ordered_sources[0]
+    representative = dict(source_items[representative_source])
+    for source in ordered_sources[1:]:
+        sidecar = source_items[source]
+        for key in sorted(TEMPORAL_SIDECAR_KEYS):
+            if key not in representative and key in sidecar:
+                representative[key] = sidecar[key]
+    return representative_source, representative
 
 
 def _query_condition_terms(query: str) -> list[str]:

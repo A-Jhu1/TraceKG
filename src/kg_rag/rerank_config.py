@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from math import fsum, isclose, isfinite
 
 
@@ -59,6 +59,12 @@ class RerankConfig:
         return tuple(name for name, weight in self.weights.as_dict().items() if weight > 0)
 
     def validate(self) -> None:
+        for config_field in fields(self):
+            if config_field.name == "weights":
+                continue
+            value = getattr(self, config_field.name)
+            if config_field.type in (bool, "bool") and type(value) is not bool:
+                raise ValueError(f"{config_field.name} must be a bool")
         values = self.weights.as_dict().values()
         if any(not isfinite(weight) for weight in values):
             raise ValueError("Rerank weights must be finite")

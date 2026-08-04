@@ -1,4 +1,6 @@
+from collections import OrderedDict
 from dataclasses import replace
+import math
 
 import pytest
 
@@ -154,6 +156,135 @@ def test_compound_temporal_conflicts_respect_switches_independently(
     )[0]
     assert row["hard_filter_reasons"] == expected_reasons
     assert row["excluded"] is expected_excluded
+
+
+def test_fusion_passes_explicit_current_temporal_intent_to_feature():
+    row = rrf_fusion(
+        "IgAN treatment",
+        {"neo4j": [_candidate("C1", source_year=2021, valid_status="superseded")]},
+        topk=1,
+        temporal_intent="CURRENT",
+    )[0]
+    assert row["excluded"] is True
+    assert "current query excludes superseded evidence" in row["hard_filter_reasons"]
+
+
+def test_same_source_duplicate_candidate_contributes_only_best_rank_once():
+    row = rrf_fusion(
+        "IgAN",
+        {
+            "neo4j": [
+                _candidate("C1", rank=4),
+                _candidate("C1", rank=1),
+            ]
+        },
+        topk=1,
+        rerank_config=RerankConfig.rrf_only(),
+    )[0]
+    assert row["source_ranks"] == {"neo4j": 1}
+    assert row["rrf_score"] == pytest.approx(1.0 / 61.0)
+
+
+@pytest.mark.parametrize("bad_rank", [None, float("nan"), "unknown", "bad", -60])
+def test_invalid_rank_uses_deterministic_list_position(bad_rank):
+    row = rrf_fusion(
+        "IgAN",
+        {"neo4j": [_candidate("C1", rank=bad_rank)]},
+        topk=1,
+        rerank_config=RerankConfig.rrf_only(),
+    )[0]
+    assert row["source_ranks"] == {"neo4j": 1}
+    assert math.isfinite(row["rrf_score"])
+
+
+def test_representative_item_is_source_order_independent_and_keeps_explicit_empty_graph_fields():
+    graph = _candidate(
+        "C1",
+        claim_text="authoritative graph claim",
+        conditions=[],
+        assertions=[],
+    )
+    bm25 = _candidate(
+        "C1",
+        claim_text="raw text fallback",
+        conditions=[{"raw_text": "children"}],
+        assertions=[{"relation": "DIAGNOSED_BY"}],
+    )
+    evolution = _candidate("C1", evolution_evidence={"change_type": "MODIFIED"})
+    first = rrf_fusion(
+        "IgAN",
+        OrderedDict((('bm25', [bm25]), ('neo4j', [graph]), ('evolution', [evolution]))),
+        topk=1,
+        rerank_config=RerankConfig.rrf_only(),
+    )[0]
+    second = rrf_fusion(
+        "IgAN",
+        OrderedDict((('evolution', [evolution]), ('neo4j', [graph]), ('bm25', [bm25]))),
+        topk=1,
+        rerank_config=RerankConfig.rrf_only(),
+    )[0]
+    assert first["item"] == second["item"]
+    assert first["item"]["claim_text"] == "authoritative graph claim"
+    assert first["item"]["conditions"] == []
+    assert first["item"]["assertions"] == []
+    assert first["item"]["evolution_evidence"] == {"change_type": "MODIFIED"}
+
+
+def test_unknown_source_representative_uses_lexical_tie_break():
+    alpha = _candidate("C1", claim_text="alpha")
+    zeta = _candidate("C1", claim_text="zeta")
+    row = rrf_fusion(
+        "IgAN",
+        OrderedDict((('zeta', [zeta]), ('alpha', [alpha]))),
+        topk=1,
+        rerank_config=RerankConfig.rrf_only(),
+    )[0]
+    assert row["item"]["claim_text"] == "alpha"
+
+
+@pytest.mark.parametrize("confidence", [None, float("nan"), float("inf"), "unknown"])
+def test_invalid_or_missing_confidence_defaults_to_neutral(confidence):
+    row = rrf_fusion(
+        "IgAN",
+        {"neo4j": [_candidate("C1", C_current=confidence)]},
+        topk=1,
+    )[0]
+    assert row["C_current"] == 0.5
+    assert row["score_components"]["confidence"] == 0.5
+    assert math.isfinite(row["final_score"])
+
+
+@pytest.mark.parametrize("source_year", [float("nan"), None, "unknown", "bad"])
+def test_invalid_source_year_never_crashes_version_diagnostic(source_year):
+    row = rrf_fusion(
+        "IgAN treatment",
+        {"neo4j": [_candidate("C1", source_year=source_year)]},
+        topk=1,
+    )[0]
+    assert math.isfinite(row["version_score"])
+
+
+def test_legacy_condition_switch_disables_score_and_hard_filter_effects():
+    row = rrf_fusion(
+        "adult treatment",
+        {"neo4j": [_candidate("C1", conditions=[{"raw_text": "children"}])]},
+        topk=1,
+        use_condition=False,
+    )[0]
+    assert row["score_components"]["condition"] == 1.0
+    assert row["excluded"] is False
+
+
+def test_legacy_temporal_switch_disables_score_and_hard_filter_effects():
+    row = rrf_fusion(
+        "IgAN treatment",
+        {"neo4j": [_candidate("C1", source_year=2021, valid_status="superseded")]},
+        topk=1,
+        temporal_intent="CURRENT",
+        use_temporal=False,
+    )[0]
+    assert row["score_components"]["temporal"] == 1.0
+    assert row["excluded"] is False
 
 
 def test_build_packets_rejects_excluded_rows_defensively():

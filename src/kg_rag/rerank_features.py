@@ -114,7 +114,12 @@ def condition_feature(query: str, item: dict[str, Any]) -> FeatureResult:
     return FeatureResult(1.0, "MATCHED", prefix + ("all condition constraints satisfied",))
 
 
-def temporal_feature(query: str, item: dict[str, Any]) -> FeatureResult:
+def temporal_feature(
+    query: str,
+    item: dict[str, Any],
+    *,
+    temporal_intent: str | None = None,
+) -> FeatureResult:
     """Check historical intent and canonical current-evidence validity."""
 
     text = str(query)
@@ -122,8 +127,15 @@ def temporal_feature(query: str, item: dict[str, Any]) -> FeatureResult:
     source_year = _source_year(item.get("source_year"))
     status = _status_text(item.get("valid_status") or item.get("status"))
     lower_text = text.lower()
-    asks_current = any(term in lower_text for term in ("current", "currently", "latest", "now", "today", "most recent"))
-    asks_historical = any(term in lower_text for term in ("historically", "historical", "former", "previous", "previously", "before the update", "prior"))
+    lexical_current = any(term in lower_text for term in ("current", "currently", "latest", "now", "today", "most recent"))
+    lexical_historical = any(term in lower_text for term in ("historically", "historical", "former", "previous", "previously", "before the update", "prior"))
+    explicit_intent = str(temporal_intent or "").upper()
+    if explicit_intent:
+        asks_current = explicit_intent == "CURRENT"
+        asks_historical = explicit_intent in {"HISTORY", "HISTORICAL", "EVOLUTION"}
+    else:
+        asks_current = lexical_current
+        asks_historical = lexical_historical
     if asks_historical and not requested_years and status in _INVALID_CURRENT_STATUSES:
         return FeatureResult(0.75, "PARTIAL", ("historical intent", f"{status} evidence"))
     hard_conflicts: list[str] = []
