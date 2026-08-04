@@ -45,11 +45,15 @@ class FakeRetriever:
                 "final_topk": final_topk,
             }
         )
-        return {
-            "query": query,
-            "backend": "neo4j",
-            "evidence_packets": self.packets_by_query.get(query, []),
-        }
+        configured = self.packets_by_query.get(query, [])
+        if isinstance(configured, dict):
+            return {"query": query, "backend": "neo4j", **configured}
+        return {"query": query, "backend": "neo4j", "evidence_packets": configured}
+
+
+class FailingRetriever:
+    def retrieve(self, query, topk_each=20, final_topk=5):
+        raise RuntimeError("neo4j unavailable")
 
 
 class EvidenceFormattingTests(unittest.TestCase):
@@ -759,6 +763,7 @@ class MCQNeo4jEvaluationTests(unittest.TestCase):
 
         detail = result["details"][0]
         self.assertEqual(detail["kg_evidence_status"], "insufficient")
+        self.assertEqual(detail["gate_decision"]["status"], "INSUFFICIENT")
         self.assertEqual(detail["selected_mode"], "no_kg_fallback")
         self.assertEqual(detail["kg_evidence_discrimination"]["confidence"], 0.0)
         self.assertEqual(detail["kg_evidence_discrimination"]["reason"], "top_option_scores_tied")
@@ -789,6 +794,12 @@ class MCQNeo4jEvaluationTests(unittest.TestCase):
             "source_statement_id": "1.10.1.1",
             "assertions": [],
             "conditions": [],
+            "score_components": {
+                "relation": 1.0,
+                "condition": 1.0,
+                "temporal": 1.0,
+                "qualifier": 1.0,
+            },
             "final_score": 0.01,
         }
         retriever = FakeRetriever(
@@ -822,6 +833,7 @@ class MCQNeo4jEvaluationTests(unittest.TestCase):
 
         detail = result["details"][0]
         self.assertEqual(detail["kg_evidence_status"], "sufficient")
+        self.assertEqual(detail["gate_decision"]["status"], "SUFFICIENT")
         self.assertEqual(detail["selected_mode"], "kg_rag")
         self.assertEqual(detail["kg_evidence_discrimination"]["reason"], "discriminative")
         self.assertGreater(detail["option_support_scores"]["C"], detail["option_support_scores"]["B"])
@@ -862,6 +874,12 @@ class MCQNeo4jEvaluationTests(unittest.TestCase):
                 }
             ],
             "conditions": [],
+            "score_components": {
+                "relation": 1.0,
+                "condition": 1.0,
+                "temporal": 1.0,
+                "qualifier": 1.0,
+            },
             "final_score": 0.01,
         }
         retriever = FakeRetriever(
@@ -895,10 +913,66 @@ class MCQNeo4jEvaluationTests(unittest.TestCase):
 
         detail = result["details"][0]
         self.assertEqual(detail["kg_evidence_status"], "sufficient")
+        self.assertEqual(detail["gate_decision"]["status"], "SUFFICIENT")
         self.assertEqual(detail["selected_mode"], "kg_rag")
         self.assertEqual(detail["kg_evidence_discrimination"]["reason"], "discriminative")
         self.assertGreater(detail["option_support_scores"]["B"], detail["option_support_scores"]["A"])
         self.assertEqual(len(llm.prompts), 2)
+
+    def test_evaluate_propagates_neo4j_exception_instead_of_marking_insufficient(self):
+        question = parse_mcq_row(
+            {
+                "question": "Which treatment is recommended?",
+                "options": json.dumps(["A", "B", "C", "D"]),
+                "correctAnswer": "A",
+            },
+            row_index=1,
+        )
+        llm = FakeLLMClient(['{"answer":"A","rationale":"baseline"}'])
+
+        with self.assertRaisesRegex(RuntimeError, "neo4j unavailable"):
+            evaluate_mcq_questions(
+                [question],
+                retriever=FailingRetriever(),
+                llm_client=llm,
+                kg_fallback_mode="no_kg_on_insufficient_evidence",
+            )
+
+    def test_evaluate_collects_filtered_candidates_for_conflict_audit(self):
+        question = parse_mcq_row(
+            {
+                "question": "Which population is eligible?",
+                "options": json.dumps(["Adults", "Children", "Both", "Neither"]),
+                "correctAnswer": "A",
+            },
+            row_index=1,
+        )
+        filtered = {
+            "claim_id": "C_CHILD",
+            "hard_filter_reasons": ["adult-child population conflict"],
+        }
+        retriever = FakeRetriever(
+            {
+                "Which population is eligible?": {
+                    "evidence_packets": [],
+                    "filtered_candidates": [filtered],
+                }
+            }
+        )
+        llm = FakeLLMClient(['{"answer":"A","rationale":"baseline"}'])
+
+        result = evaluate_mcq_questions(
+            [question],
+            retriever=retriever,
+            llm_client=llm,
+            kg_fallback_mode="no_kg_on_insufficient_evidence",
+        )
+
+        detail = result["details"][0]
+        self.assertEqual(detail["gate_decision"]["status"], "CONFLICTING")
+        self.assertEqual(detail["kg_evidence_status"], "conflicting")
+        self.assertEqual(detail["filtered_candidates"], [filtered])
+        self.assertEqual(detail["selected_mode"], "no_kg_fallback")
 
     def test_write_evaluation_outputs_splits_summary_and_jsonl_details(self):
         result = {

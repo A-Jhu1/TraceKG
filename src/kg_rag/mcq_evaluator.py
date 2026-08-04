@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .evidence_gate import GateThresholds, evaluate_evidence_gate
 from .hybrid_retriever import HybridKGRAGRetriever
 from .neo4j_retriever import Neo4jHTTPClient
 from .rag_prompt import format_evidence_for_llm
@@ -146,6 +147,7 @@ def evaluate_mcq_questions(
     kg_fallback_mode: str = "always_use_kg",
     min_option_support_score: float = 0.0,
     min_discrimination_confidence: float = 0.05,
+    min_evidence_coverage: float = 0.67,
     rag_label: str = "neo4j_kg_rag",
 ) -> dict[str, Any]:
     if kg_fallback_mode not in {"always_use_kg", "no_kg_on_insufficient_evidence"}:
@@ -175,6 +177,7 @@ def evaluate_mcq_questions(
             final_topk=final_topk,
         )
         shared_evidence_packets = retrieval_result.get("evidence_packets") or []
+        filtered_candidates = list(retrieval_result.get("filtered_candidates") or [])
         option_retrieval_queries = build_option_retrieval_queries(question)
         option_evidence_packets: dict[str, list[dict[str, Any]]] = {}
         for choice, option_query in option_retrieval_queries.items():
@@ -184,6 +187,7 @@ def evaluate_mcq_questions(
                 final_topk=final_topk,
             )
             option_evidence_packets[choice] = option_result.get("evidence_packets") or []
+            filtered_candidates.extend(option_result.get("filtered_candidates") or [])
 
         evidence_packets = _dedupe_evidence_packets(
             shared_evidence_packets + [
@@ -205,21 +209,26 @@ def evaluate_mcq_questions(
             option_support_scores,
             verified_option_evidence_packets,
         )
-        has_option_support = any(score > min_option_support_score for score in option_support_scores.values())
-        kg_evidence_status = (
-            "sufficient"
-            if has_option_support
-            and float(kg_evidence_discrimination["confidence"]) >= min_discrimination_confidence
-            else "insufficient"
+        gate_decision = evaluate_evidence_gate(
+            evidence_packets,
+            filtered_candidates=filtered_candidates,
+            option_support_scores=option_support_scores,
+            discrimination=kg_evidence_discrimination,
+            thresholds=GateThresholds(
+                min_option_support=min_option_support_score,
+                min_discrimination=min_discrimination_confidence,
+                min_coverage=min_evidence_coverage,
+            ),
         )
-        if kg_evidence_status == "insufficient":
+        kg_evidence_status = gate_decision.status.lower()
+        if gate_decision.status != "SUFFICIENT":
             insufficient_kg_evidence += 1
 
         evidence_counts.append(len(evidence_packets))
         if not evidence_packets:
             empty_retrievals += 1
 
-        if kg_evidence_status == "insufficient" and kg_fallback_mode == "no_kg_on_insufficient_evidence":
+        if gate_decision.route == "only_llm" and kg_fallback_mode == "no_kg_on_insufficient_evidence":
             kg_raw = ""
             kg_answer = {
                 **no_kg_answer,
@@ -254,7 +263,9 @@ def evaluate_mcq_questions(
                 "option_support_scores": option_support_scores,
                 "option_evidence_claim_ids": option_evidence_claim_ids,
                 "kg_evidence_discrimination": kg_evidence_discrimination,
+                "gate_decision": gate_decision.as_dict(),
                 "kg_evidence_status": kg_evidence_status,
+                "filtered_candidates": filtered_candidates,
                 "selected_mode": selected_mode,
                 "correct_answer": question.correct_answer,
                 "no_kg_llm": no_kg_answer,
