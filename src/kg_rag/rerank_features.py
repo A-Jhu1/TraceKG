@@ -126,13 +126,16 @@ def temporal_feature(query: str, item: dict[str, Any]) -> FeatureResult:
     asks_historical = any(term in lower_text for term in ("historically", "historical", "former", "previous", "previously", "before the update", "prior"))
     if asks_historical and not requested_years and status in _INVALID_CURRENT_STATUSES:
         return FeatureResult(0.75, "PARTIAL", ("historical intent", f"{status} evidence"))
+    hard_conflicts: list[str] = []
+    if requested_years and source_year is not None and source_year not in requested_years:
+        hard_conflicts.append(f"source year {source_year} does not match requested year")
     if asks_current and status in _INVALID_CURRENT_STATUSES:
-        return FeatureResult(0.0, "MISMATCHED", (f"current query excludes {status} evidence",), True)
+        hard_conflicts.append(f"current query excludes {status} evidence")
+    if hard_conflicts:
+        return FeatureResult(0.0, "MISMATCHED", tuple(hard_conflicts), True)
     if requested_years:
         if source_year is None:
             return FeatureResult(0.6, "UNKNOWN", ("source year is unavailable",))
-        if source_year not in requested_years:
-            return FeatureResult(0.0, "MISMATCHED", (f"source year {source_year} does not match requested year",), True)
         return FeatureResult(1.0, "MATCHED", (f"matched requested year {source_year}",))
     if status == "updated":
         return FeatureResult(0.75, "PARTIAL", ("updated", "successor exists"))

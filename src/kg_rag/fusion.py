@@ -231,13 +231,16 @@ def _enabled_hard_filter_reasons(
         if is_population_conflict and not config.hard_filter_population_mismatch:
             return ()
         return reasons
-    is_year_conflict = any("source year" in reason and "requested year" in reason for reason in reasons)
-    if is_year_conflict and not config.hard_filter_year_mismatch:
-        return ()
-    is_obsolete_current = any("current query excludes" in reason for reason in reasons)
-    if is_obsolete_current and not config.hard_filter_obsolete_current:
-        return ()
-    return reasons
+    enabled: list[str] = []
+    for reason in reasons:
+        is_year_conflict = "source year" in reason and "requested year" in reason
+        if is_year_conflict and not config.hard_filter_year_mismatch:
+            continue
+        is_obsolete_current = "current query excludes" in reason
+        if is_obsolete_current and not config.hard_filter_obsolete_current:
+            continue
+        enabled.append(reason)
+    return tuple(enabled)
 
 
 def _merge_candidate_items(

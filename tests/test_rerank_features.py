@@ -388,6 +388,23 @@ class RerankFeatureTests(unittest.TestCase):
         self.assertEqual(result.status, "MISMATCHED")
         self.assertTrue(result.hard_filter)
 
+    def test_temporal_aggregates_year_and_current_validity_conflicts(self):
+        result = temporal_feature(
+            "What is the current 2025 treatment recommendation?",
+            {"source_year": 2021, "valid_status": "superseded"},
+        )
+
+        self.assertEqual(result.status, "MISMATCHED")
+        self.assertEqual(result.score, 0.0)
+        self.assertTrue(result.hard_filter)
+        self.assertEqual(
+            result.reasons,
+            (
+                "source year 2021 does not match requested year",
+                "current query excludes superseded evidence",
+            ),
+        )
+
     def test_temporal_historical_intent_keeps_old_superseded_evidence_non_hard(self):
         result = temporal_feature("Historically, what was recommended before the update?", {"source_year": 2021, "valid_status": "superseded"})
 

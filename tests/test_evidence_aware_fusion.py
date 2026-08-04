@@ -118,6 +118,44 @@ def test_hard_filter_switches_can_disable_their_specific_exclusion(query, item, 
     assert row["hard_filter_reasons"] == ()
 
 
+@pytest.mark.parametrize(
+    ("disabled", "expected_reasons", "expected_excluded"),
+    [
+        (
+            {"hard_filter_obsolete_current": False},
+            ("source year 2021 does not match requested year",),
+            True,
+        ),
+        (
+            {"hard_filter_year_mismatch": False},
+            ("current query excludes superseded evidence",),
+            True,
+        ),
+        (
+            {"hard_filter_obsolete_current": False, "hard_filter_year_mismatch": False},
+            (),
+            False,
+        ),
+    ],
+)
+def test_compound_temporal_conflicts_respect_switches_independently(
+    disabled, expected_reasons, expected_excluded
+):
+    config = replace(RerankConfig(), **disabled)
+    row = rrf_fusion(
+        "current 2025 treatment",
+        {
+            "neo4j": [
+                _candidate("C1", source_year=2021, valid_status="superseded")
+            ]
+        },
+        topk=1,
+        rerank_config=config,
+    )[0]
+    assert row["hard_filter_reasons"] == expected_reasons
+    assert row["excluded"] is expected_excluded
+
+
 def test_build_packets_rejects_excluded_rows_defensively():
     eligible = {"claim_id": "C1", "item": {"claim_id": "C1"}, "excluded": False}
     excluded = {"claim_id": "C2", "item": {"claim_id": "C2"}, "excluded": True}
