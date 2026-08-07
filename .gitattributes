@@ -1,0 +1,3 @@
+qa/manual_temporal_benchmark/review_package/*.csv text eol=lf
+qa/manual_temporal_benchmark/review_package/*.json text eol=lf
+qa/manual_temporal_benchmark/review_package/*.md text eol=lf
