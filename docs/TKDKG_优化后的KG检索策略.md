@@ -1,8 +1,12 @@
 # TKDKG 优化后的 KG 检索策略
 
-> 文档性质：论文目标方案与后续实现基准
-> 当前代码状态：Assertion-centered Snapshot、EvolutionEvidence BM25、RRF-only relevance fusion、独立 Temporal Policy 和三值适用性已同步到活跃检索路径
-> 最后更新：2026-07-31
+> 文档性质：当前论文方法与已实现检索基准
+>
+> 当前默认：Neo4j Assertion 召回 + EvolutionEvidence 时间通道 + RRF 融合 + 简单时间策略 + Top-K Evidence Packet。
+>
+> 非默认实验：证据感知多特征重排与证据门控仅在显式实验配置下启用。
+>
+> 最后更新：2026-08-07
 
 ## 1. 设计目标
 
@@ -630,6 +634,19 @@ Forbidden Fact Rate
 
 同一 lineage 的问题必须进入同一数据划分，避免信息泄漏。
 
+### 15.4 当前默认策略的实证依据
+
+2026-08-04 完成的 433 题实时评估结果为：Only LLM 315/433（72.75%）、BM25 RAG LLM 305/433（70.44%）、RRF-only KG LLM 327/433（75.52%）、证据感知 KG LLM 319/433（73.67%）、证据感知 + Gate 319/433（73.67%）。RRF-only KG 是该轮总体最优方法，并且相对 BM25 的 Exact McNemar `p=0.0026`。
+
+因此，本论文使用 RRF-only 作为默认 KG 方法。关系、条件、时间、限定词与置信度特征仍写入诊断信息和 Evidence Packet，但在默认路径中：
+
+```text
+final_score = rrf_score
+excluded = false  # 不由证据感知特征触发硬过滤
+```
+
+证据感知重排和 gate 保留为 M3/M4 探索性消融。它们必须显式启用，不进入本文主方法，也不能覆盖三路主评估的 RRF-only 定义。
+
 ## 16. 实现边界
 
 当前已经实现并通过自动测试的检索能力包括：
@@ -645,12 +662,15 @@ Forbidden Fact Rate
 - Assertion-centered Evidence Packet；
 - Claim-centered Neo4j 与 raw-claim BM25 对照基线。
 
+此外，证据感知多特征重排和证据充分性 gate 已实现为探索性模块，但不是默认检索链路。`HybridKGRAGRetriever` 与 `rrf_fusion` 在未传入配置时均使用 `RerankConfig.rrf_only()`；只有显式传入 `RerankConfig()` 才启用加权重排与硬过滤，只有显式选择 `no_kg_on_insufficient_evidence` 才允许回退 Only LLM。
+
 尚未完成或尚未形成权威结论的部分包括：
 
 - 多维 temporal change schema 的全量重标注；
 - 已审核 temporal gold set；
 - 面向复杂自由文本患者画像的医学级条件解析；
 - 医学向量召回和学习式重排；
+- 证据感知重排与 gate 的人工开发集校准；
 - 新检索策略的大规模多版本对比实验。
 
 ## 17. 最终方法概括

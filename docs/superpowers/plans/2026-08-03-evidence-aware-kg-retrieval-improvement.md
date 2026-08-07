@@ -1,5 +1,7 @@
 # Evidence-Aware KG Retrieval Improvement Implementation Plan
 
+> 状态：历史探索性方案，已被 [2026-08-07 RRF-only 默认检索设计](../specs/2026-08-07-rrf-only-default-retrieval-design.md) 取代；本文档保留用于复现实验 M3/M4，不代表当前默认或论文主方法。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build an interpretable evidence-aware KG reranker, evidence sufficiency gate, and manually verified temporal benchmark that improve Claim Hit@1 without sacrificing current Top-5 coverage.

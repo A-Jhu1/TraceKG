@@ -77,3 +77,9 @@
 - 120 题时间测试集尚未生成；现有 2025 Claim 库存无法满足零泄漏、唯一 Claim/lineage 的计划规模。
 - 因此 Hit@K、MRR、Temporal Accuracy、Evolution Path Recall、Gate Precision/Recall 等人工 Gold 指标仍不可报告。
 - 本结果可用于定位实现问题和制定下一轮方案，不应直接写成论文最终主结果。
+
+## 8. 方法决策
+
+基于本轮结果，项目和当前论文的默认 KG 检索方法确定为 M2：Neo4j Assertion 结构化召回、EvolutionEvidence 时间通道、RRF 融合、简单时间语义规则和 Top-K Evidence Packet。M0 Only LLM 与 M1 BM25 RAG LLM 保持为主基线。
+
+M3/M4 的实现和本次结果继续保留，用于复现实验与说明复杂策略的当前局限，但不再作为默认路径。后续只有在人工审核开发集上完成权重与 gate 校准，并在冻结测试集上超过 M2 后，才考虑将其升级为主方法；否则作为下一篇论文的检索优化工作处理。

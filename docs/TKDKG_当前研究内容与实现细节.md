@@ -2,7 +2,9 @@
 
 > 研究对象：KDIGO 2012、2021、2025 中与 IgA 肾病（IgAN）和 IgA 血管炎（IgAV）相关的指南内容
 > 文档依据：当前代码及 `outputs/` 中的实际产物
-> 核对日期：2026-07-27
+> 核对日期：2026-08-07
+>
+> 当前默认检索：Neo4j Assertion + EvolutionEvidence + RRF + 简单时间策略；证据感知重排与 gate 仅为显式探索性实验。
 
 ## 1. 研究目标
 
@@ -22,7 +24,7 @@ TKDKG 不是脱离指南语境的通用医学事实库，而是一套面向多�
   -> 多版本 KG 物化
   -> 相邻版本 ClaimAssertion 对齐与变化分类
   -> Snapshot / Evolution 双路检索
-  -> 时间感知重排与 Evidence Packet
+  -> RRF 融合、简单时间策略与 Evidence Packet
 ```
 
 ## 2. 系统流程
@@ -351,6 +353,8 @@ rrf_score = sum(source_weight / (60 + rank_source))
 final_score = rrf_score
 ```
 
+上述公式也是 `HybridKGRAGRetriever` 和 `rrf_fusion` 的无参数默认行为。默认配置为 `RerankConfig.rrf_only()`：关系、条件、时间、限定词和置信度特征仍被计算并保留用于审计，但不改变候选顺序，不触发硬过滤。显式传入 `RerankConfig()` 时才启用证据感知加权与过滤，该模式属于 M3 探索性实验。
+
 | 诊断信号 | 当前用途 |
 |---|---|
 | `C_current` | 保留用于审计，不参与相关性主排序 |
@@ -409,14 +413,17 @@ RAG prompt 要求模型只使用给定证据：
 
 ## 6. 当前评测
 
-| 数据集 | 题数 | No-KG | Neo4j KG-RAG | 现象 |
-|---|---:|---:|---:|---|
-| KDIGO2025 detail single-choice | 52 | 88.46% | 96.15% | +7.69 个百分点 |
-| external target | 66 | 72.73% | 83.33% | +10.61 个百分点 |
-| external related | 243 | 79.01% | 74.49% | -4.53 个百分点 |
-| temporal curated showcase | 6 | 100% | 100% | gold claim retrieval/citation 均 100%，但样本过小 |
+当前统一 QA 共 433 道单选题，主论文比较 M0/M1/M2：
 
-结果说明该方法在目标指南范围内可行，但不能得出“KG-RAG 总是更好”的结论。external related 的下降说明领域覆盖不足时，结构化但不充分的证据也会干扰答案。六题 temporal 实验只能展示过时证据、冲突证据、lineage 重复和条件失真的处理链路，不能支持统计性结论。
+| 方法 | 正确数 | 准确率 | 论文定位 |
+|---|---:|---:|---|
+| M0 Only LLM | 315/433 | 72.75% | 无检索基线 |
+| M1 BM25 RAG + LLM | 305/433 | 70.44% | 文本检索基线 |
+| M2 KG RRF + LLM | **327/433** | **75.52%** | 当前论文主方法 |
+
+M2 相比 M1 高 5.08 个百分点，Exact McNemar `p=0.0026`；相比 M0 高 2.77 个百分点，但 `p=0.1882`，尚未达到统计显著。该结果支持“结构化 KG + 简单检索优于 BM25 基线”，但不能宣称 KG 对所有无检索模型都显著更优。
+
+M3 证据感知 KG 为 319/433（73.67%），M4 证据感知 + Gate 同为 319/433（73.67%）。M2 比 M3 多答对 8 题；gate 修正 15 题同时损害 15 题，净收益为 0。因此 M3/M4 作为探索性负结果保留，不作为本文主方法。详细分数据集结果与限制见 [kg_improvements_live_20260804.md](research/evaluations/kg_improvements_live_20260804.md)。
 
 ## 7. 当前实现边界
 
@@ -438,6 +445,8 @@ RAG prompt 要求模型只使用给定证据：
 
 ### 已实现但尚未进入当前权威决策
 
+- 证据感知六分量重排与人群/年份/过时证据硬过滤已经实现，但只在显式 `RerankConfig()` 下启用；
+- 证据充分性 gate 已实现，但只有显式选择 `no_kg_on_insufficient_evidence` 才回退 Only LLM；默认 KG 方法始终使用 KG 证据；
 - 旧 `temporal_condition_score` 与关系/条件/版本分数仍可作为诊断输出，但均不进入 `final_score`；
 - temporal confidence 可传播到 Claim 的 `H/C_final/C_current/valid_status`，但当前权威 KG 尚未应用；
 - Neo4j 可存储 EVOLVES_TO，但 Snapshot Cypher 不沿该边在线 traversal；
@@ -448,7 +457,7 @@ RAG prompt 要求模型只使用给定证据：
 - 253 条 temporal evidence 全部 unreviewed，需要医学专家审核；
 - 时间意图与条件匹配主要依赖英文规则；
 - 当前三值 applicability 仍是规则式解析，不能完整理解复杂自由文本患者画像；
-- 尚未实现医学向量或学习式重排；
+- 尚未实现医学向量或学习式重排；现有人工特征重排尚未完成可靠的人审开发集校准；
 - Claim-centered 检索应保留为对照基线，但不再是活跃 HybridKGRAGRetriever 路径；
 - 需要更大规模的多版本金标准；
 - 应按 lineage 划分数据，避免同一演化链泄漏；
@@ -462,6 +471,8 @@ RAG prompt 要求模型只使用给定证据：
 4. **面向审查的证据组织**：Snapshot、EvolutionEvidence 和 Evidence Packet 同时保留原文、版本、条件、变化原因和分数。
 
 ## 9. 后续实验
+
+当前论文优先补齐 KG 与时间演化质量评价，包括 Claim/Assertion 正确性、条件作用域、版本有效性和演化路径。证据感知重排、gate 校准、学习式排序和复杂路由作为下一篇论文或后续独立工作，不继续叠加到当前主方法中。
 
 演化金标准应评价 Alignment Precision/Recall/F1、Change-type Macro-F1、Condition-delta match、Clinical reversal recall、SPLIT/MERGE accuracy 和标注一致性。
 
