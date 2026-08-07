@@ -690,6 +690,54 @@ class MCQNeo4jEvaluationTests(unittest.TestCase):
         self.assertEqual(detail["option_support_scores"]["D"], 0.0)
         self.assertEqual(len(llm.prompts), 1)
 
+    def test_evaluate_default_always_use_kg_does_not_route_on_insufficient_evidence(self):
+        question = parse_mcq_row(
+            {
+                "question": "In which patients should tonsillectomy not be performed as a treatment of IgAN?",
+                "options": json.dumps([
+                    "Japanese patients only",
+                    "Non-Japanese patients",
+                    "Patients with partial remission only",
+                    "Patients with hematuria and proteinuria remission",
+                ]),
+                "correctAnswer": "B",
+            },
+            row_index=1,
+        )
+        unrelated_packet = {
+            "claim_id": "KDIGO2025_PP_UNRELATED",
+            "claim_text": "Children may have hematuria and proteinuria remission during follow-up.",
+            "source_year": 2025,
+            "source_statement_id": "x",
+            "assertions": [],
+            "conditions": [],
+            "final_score": 0.02,
+        }
+        retriever = FakeRetriever(
+            {
+                "In which patients should tonsillectomy not be performed as a treatment of IgAN?\nCandidate option D: Patients with hematuria and proteinuria remission": [
+                    unrelated_packet
+                ],
+            }
+        )
+        llm = FakeLLMClient([
+            '{"answer":"B","rationale":"baseline"}',
+            '{"answer":"B","rationale":"KG evidence remained selected"}',
+        ])
+
+        result = evaluate_mcq_questions(
+            [question],
+            retriever=retriever,
+            llm_client=llm,
+            min_discrimination_confidence=0.05,
+        )
+        detail = result["details"][0]
+
+        self.assertEqual(detail["kg_evidence_status"], "insufficient")
+        self.assertEqual(detail["selected_mode"], "kg_rag")
+        self.assertIsNone(detail["neo4j_kg_rag"].get("fallback_reason"))
+        self.assertEqual(len(llm.prompts), 2)
+
     def test_retrieval_only_penalizes_contradictory_negation(self):
         question = parse_mcq_row(
             {

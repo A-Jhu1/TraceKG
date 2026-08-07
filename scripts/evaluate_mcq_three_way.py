@@ -35,10 +35,13 @@ from src.kg_rag.three_way_eval import (
 )
 
 
-def legacy_three_way_rerank_config() -> RerankConfig:
-    """Freeze this baseline command to the pre-improvement RRF-only behavior."""
+def default_three_way_rerank_config() -> RerankConfig:
+    """Use the paper's current RRF-only KG retrieval strategy."""
 
     return RerankConfig.rrf_only()
+
+
+legacy_three_way_rerank_config = default_three_way_rerank_config
 
 
 def main() -> None:
@@ -85,7 +88,7 @@ def main() -> None:
         "--rerank-config",
         default=None,
         help=(
-            "Reserved config provenance path; default behavior remains the legacy "
+            "Reserved config provenance path; default behavior remains the current "
             "three-way evaluation and does not enable evidence-aware reranking."
         ),
     )
@@ -93,7 +96,7 @@ def main() -> None:
         "--gate-config",
         default=None,
         help=(
-            "Reserved config provenance path; default behavior remains the legacy "
+            "Reserved config provenance path; default behavior remains the current "
             "three-way evaluation and does not enable gate fallback."
         ),
     )
@@ -201,9 +204,9 @@ def main() -> None:
         neo4j_user=args.neo4j_user,
         neo4j_password=args.neo4j_password,
     )
-    # HybridKGRAGRetriever now defaults to the improved reranker.  Keep the
-    # historical three-way command pinned to the verified RRF-only baseline.
-    kg_retriever.rerank_config = legacy_three_way_rerank_config()
+    # Keep benchmark provenance explicit even though the library now also
+    # defaults to the paper's verified RRF-only retrieval strategy.
+    kg_retriever.rerank_config = default_three_way_rerank_config()
     kg_result = evaluate_questions_parallel(
         questions,
         evaluate_one=lambda question: evaluate_mcq_questions(
@@ -257,7 +260,7 @@ def main() -> None:
         "rerank_config_argument": args.rerank_config,
         "gate_config_argument": args.gate_config,
         "enhancement_configs_applied": False,
-        "kg_rerank_mode": "RRF_ONLY_LEGACY_BASELINE",
+        "kg_rerank_mode": "RRF_ONLY_DEFAULT",
     }
     (out_dir / "three_way_summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2) + "\n",

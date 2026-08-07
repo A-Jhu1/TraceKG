@@ -102,6 +102,12 @@ def m4_answer_record(
     }
 
 
+def live_experiment_rerank_configs() -> tuple[RerankConfig, RerankConfig]:
+    """Return explicit M2 and M3 configs independent of library defaults."""
+
+    return RerankConfig.rrf_only(), RerankConfig()
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", default="qa/unified_evaluation/manifest.json")
@@ -356,14 +362,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         progress_every=max(1, args.progress_every),
     )
     llm_client = CachedBaselineClient(persistent, baseline_prompts)
+    m2_config, m3_config = live_experiment_rerank_configs()
     m2_retriever = build_neo4j_retriever(
         source_year=args.source_year, env_path=args.env
     )
-    m2_retriever.rerank_config = RerankConfig.rrf_only()
+    m2_retriever.rerank_config = m2_config
     m3_retriever = build_neo4j_retriever(
         source_year=args.source_year, env_path=args.env
     )
-    m3_retriever.rerank_config = RerankConfig()
+    m3_retriever.rerank_config = m3_config
 
     completed = completed_question_ids(checkpoint)
     remaining = [q for q in questions if q.question_id not in completed]

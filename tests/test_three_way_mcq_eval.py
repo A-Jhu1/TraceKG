@@ -10,7 +10,10 @@ from src.kg_rag.three_way_eval import (
     load_manifest_evaluation_rows,
     summarize_three_way,
 )
-from scripts.evaluate_mcq_three_way import legacy_three_way_rerank_config
+from scripts.evaluate_mcq_three_way import (
+    default_three_way_rerank_config,
+    legacy_three_way_rerank_config,
+)
 
 
 def test_three_way_command_accepts_optional_configs_without_changing_defaults():
@@ -25,14 +28,15 @@ def test_three_way_command_accepts_optional_configs_without_changing_defaults():
     assert "--rerank-config" in completed.stdout
     assert "--gate-config" in completed.stdout
     normalized_help = " ".join(completed.stdout.split())
-    assert "default behavior remains the legacy three-way evaluation" in normalized_help
+    assert "default behavior remains the current three-way evaluation" in normalized_help
 
 
 def test_three_way_default_explicitly_uses_rrf_only():
-    config = legacy_three_way_rerank_config()
+    config = default_three_way_rerank_config()
 
     assert config.use_evidence_aware_score is False
     assert config.enabled_features() == ("retrieval",)
+    assert legacy_three_way_rerank_config is default_three_way_rerank_config
 
 
 class CountingClient:

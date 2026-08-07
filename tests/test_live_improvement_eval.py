@@ -3,6 +3,7 @@ import json
 from scripts.evaluate_kg_improvements_live import (
     CachedBaselineClient,
     completed_question_ids,
+    live_experiment_rerank_configs,
     m4_answer_record,
 )
 
@@ -14,6 +15,22 @@ class CountingClient:
     def call(self, prompt):
         self.calls += 1
         return f"live:{prompt}"
+
+
+def test_live_experiment_keeps_m2_and_m3_configs_explicitly_distinct():
+    m2, m3 = live_experiment_rerank_configs()
+
+    assert m2.use_evidence_aware_score is False
+    assert m2.enabled_features() == ("retrieval",)
+    assert m3.use_evidence_aware_score is True
+    assert set(m3.enabled_features()) == {
+        "retrieval",
+        "relation",
+        "condition",
+        "temporal",
+        "qualifier",
+        "confidence",
+    }
 
 
 def test_cached_baseline_client_reuses_only_llm_prompt_without_live_call():
