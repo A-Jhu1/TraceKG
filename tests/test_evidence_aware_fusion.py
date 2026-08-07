@@ -31,6 +31,23 @@ def test_rrf_only_mode_preserves_original_order_and_exact_scores():
     assert all(row["excluded"] is False for row in fused)
 
 
+def test_default_mode_is_identical_to_explicit_rrf_only():
+    rows = {
+        "neo4j": [
+            _candidate("C1", rank=1, conditions=[{"raw_text": "children"}]),
+            _candidate("C2", rank=2, conditions=[{"raw_text": "adults"}]),
+        ]
+    }
+    implicit = rrf_fusion("adult treatment", rows, topk=2)
+    explicit = rrf_fusion(
+        "adult treatment", rows, topk=2, rerank_config=RerankConfig.rrf_only()
+    )
+    assert implicit == explicit
+    assert [row["claim_id"] for row in implicit] == ["C1", "C2"]
+    assert all(row["final_score"] == row["rrf_score"] for row in implicit)
+    assert all(row["excluded"] is False for row in implicit)
+
+
 def test_score_components_and_feature_explanations_are_auditable():
     rows = {
         "neo4j": [
@@ -318,40 +335,54 @@ def test_evidence_packets_include_feature_scores_and_explanations():
     assert packet["hard_filter_reasons"] == row["hard_filter_reasons"]
 
 
-def test_hybrid_retriever_returns_filtered_candidates_but_never_packets_them():
-    class FakeNeo4jClient:
-        def run(self, statement, parameters):
-            return [
-                {
-                    "candidate_id": "A_BAD",
-                    "claim": {
-                        "claim_id": "C_BAD",
-                        "claim_text": "Pediatric historical evidence.",
-                        "source_year": 2021,
-                        "valid_status": "superseded",
-                    },
-                    "assertion": {"assertion_id": "A_BAD", "relation": "DIAGNOSED_BY"},
-                    "conditions": [{"raw_text": "children"}],
-                    "condition_groups": [],
+class FakeConflictNeo4jClient:
+    def run(self, statement, parameters):
+        return [
+            {
+                "candidate_id": "A_BAD",
+                "claim": {
+                    "claim_id": "C_BAD",
+                    "claim_text": "Pediatric historical evidence.",
+                    "source_year": 2021,
+                    "valid_status": "superseded",
                 },
-                {
-                    "candidate_id": "A_GOOD",
-                    "claim": {
-                        "claim_id": "C_GOOD",
-                        "claim_text": "Current adult treatment evidence.",
-                        "source_year": 2025,
-                        "valid_status": "current",
-                    },
-                    "assertion": {"assertion_id": "A_GOOD", "relation": "RECOMMENDED_TREATMENT"},
-                    "conditions": [{"raw_text": "adults"}],
-                    "condition_groups": [],
+                "assertion": {"assertion_id": "A_BAD", "relation": "DIAGNOSED_BY"},
+                "conditions": [{"raw_text": "children"}],
+                "condition_groups": [],
+            },
+            {
+                "candidate_id": "A_GOOD",
+                "claim": {
+                    "claim_id": "C_GOOD",
+                    "claim_text": "Current adult treatment evidence.",
+                    "source_year": 2025,
+                    "valid_status": "current",
                 },
-            ]
+                "assertion": {"assertion_id": "A_GOOD", "relation": "RECOMMENDED_TREATMENT"},
+                "conditions": [{"raw_text": "adults"}],
+                "condition_groups": [],
+            },
+        ]
 
-    result = HybridKGRAGRetriever(neo4j_client=FakeNeo4jClient()).retrieve(
+
+def test_hybrid_retriever_defaults_to_rrf_only_without_hard_filtering():
+    result = HybridKGRAGRetriever(neo4j_client=FakeConflictNeo4jClient()).retrieve(
         "current adult treatment recommendation", topk_each=5, final_topk=5
     )
+    assert result["filtered_candidates"] == []
+    assert {row["claim_id"] for row in result["fused_results"]} == {"C_BAD", "C_GOOD"}
+    assert {packet["claim_id"] for packet in result["evidence_packets"]} == {"C_BAD", "C_GOOD"}
+    assert result["rerank_mode"] == "rrf_only"
+
+
+def test_hybrid_retriever_explicit_evidence_aware_mode_filters_conflicts():
+    result = HybridKGRAGRetriever(
+        neo4j_client=FakeConflictNeo4jClient(),
+        rerank_config=RerankConfig(),
+    ).retrieve("current adult treatment recommendation", topk_each=5, final_topk=5)
+
     assert [row["claim_id"] for row in result["filtered_candidates"]] == ["C_BAD"]
     assert [row["claim_id"] for row in result["fused_results"]] == ["C_GOOD"]
     assert [packet["claim_id"] for packet in result["evidence_packets"]] == ["C_GOOD"]
     assert result["filtered_candidates"][0]["hard_filter_reasons"]
+    assert result["rerank_mode"] == "evidence_aware"

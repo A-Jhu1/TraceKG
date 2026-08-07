@@ -54,7 +54,9 @@ class HybridKGRAGRetriever:
             neo4j_client = Neo4jHTTPClient.from_env()
         self.backend = "neo4j"
         self.source_year = source_year
-        self.rerank_config = rerank_config or RerankConfig()
+        self.rerank_config = (
+            rerank_config if rerank_config is not None else RerankConfig.rrf_only()
+        )
         self.rerank_config.validate()
         self.neo4j_retriever = Neo4jAssertionRetriever(neo4j_client, source_year=source_year)
         has_temporal = bool(evolution_evidence_paths or evolution_records)
@@ -116,6 +118,11 @@ class HybridKGRAGRetriever:
         return {
             "query": query,
             "backend": "neo4j",
+            "rerank_mode": (
+                "evidence_aware"
+                if self.rerank_config.use_evidence_aware_score
+                else "rrf_only"
+            ),
             "neo4j_results": neo4j_results,
             "evolution_results": evolution_results,
             "temporal_intent": temporal_intent.as_dict(),

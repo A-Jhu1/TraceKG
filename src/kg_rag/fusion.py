@@ -123,7 +123,7 @@ def rrf_fusion(
     temporal_intent: str = "CURRENT",
     rerank_config: RerankConfig | None = None,
 ) -> list[dict[str, Any]]:
-    config = rerank_config or RerankConfig()
+    config = rerank_config if rerank_config is not None else RerankConfig.rrf_only()
     config.validate()
     by_candidate: dict[str, dict[str, Any]] = {}
     for source in sorted(result_lists):
