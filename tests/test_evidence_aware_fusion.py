@@ -181,6 +181,7 @@ def test_fusion_passes_explicit_current_temporal_intent_to_feature():
         {"neo4j": [_candidate("C1", source_year=2021, valid_status="superseded")]},
         topk=1,
         temporal_intent="CURRENT",
+        rerank_config=RerankConfig(),
     )[0]
     assert row["excluded"] is True
     assert "current query excludes superseded evidence" in row["hard_filter_reasons"]

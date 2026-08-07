@@ -15,6 +15,7 @@ from src.kg_rag.neo4j_retriever import (
     row_to_claim_item,
     scope_claim_item_for_query,
 )
+from src.kg_rag.rerank_config import RerankConfig
 
 
 class KGRAGFusionTests(unittest.TestCase):
@@ -44,6 +45,7 @@ class KGRAGFusionTests(unittest.TestCase):
                 ]
             },
             topk=2,
+            rerank_config=RerankConfig(),
         )
         self.assertEqual([row["claim_id"] for row in fused], ["C2025", "C2021"])
         self.assertFalse(fused[0]["excluded"])
@@ -151,6 +153,7 @@ class KGRAGFusionTests(unittest.TestCase):
                 ],
             },
             topk=2,
+            rerank_config=RerankConfig(),
         )
 
         self.assertEqual(fused[0]["claim_id"], "C_TX")
