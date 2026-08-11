@@ -122,16 +122,6 @@ def load_materialized_bundle(kg_dir: Path) -> dict[str, list[dict[str, Any]]]:
     return bundle
 
 
-def merge_extra_edges(
-    bundle: dict[str, list[dict[str, Any]]],
-    extra_edges: list[dict[str, Any]],
-) -> dict[str, list[dict[str, Any]]]:
-    """Return a bundle copy with additional kg_edges rows appended."""
-    merged = {key: list(rows) for key, rows in bundle.items()}
-    merged["kg_edges"] = list(merged.get("kg_edges", [])) + list(extra_edges)
-    return merged
-
-
 def build_node_batches(bundle: dict[str, list[dict[str, Any]]], *, batch_size: int) -> list[CypherBatch]:
     """Build Cypher batches for KG node imports."""
     batches: list[CypherBatch] = []
@@ -155,6 +145,8 @@ def build_edge_batches(bundle: dict[str, list[dict[str, Any]]], *, batch_size: i
     grouped: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     for edge in bundle.get("kg_edges", []):
         relation = sanitize_relationship_type(str(edge.get("relation") or "RELATED_TO"))
+        if relation == "EVOLVES_TO":
+            raise ValueError("EVOLVES_TO is not supported by the KDIGO2025 snapshot importer")
         source_type = str(edge.get("source_type") or "")
         target_type = str(edge.get("target_type") or "")
         source_id = str(edge.get("source_id") or "")

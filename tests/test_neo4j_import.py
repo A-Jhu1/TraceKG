@@ -5,7 +5,6 @@ from src.kg.neo4j_import import (
     build_clear_batches,
     build_node_batches,
     flatten_props_for_neo4j,
-    merge_extra_edges,
     normalize_leaf_property_value,
     sanitize_relationship_type,
 )
@@ -193,53 +192,22 @@ class Neo4jImportTests(unittest.TestCase):
         self.assertEqual(row["source_id"], "C1")
         self.assertEqual(row["target_id"], "A1")
 
-    def test_imports_minimal_claim_assertion_evolution_edge_properties(self):
+    def test_rejects_retired_evolves_to_edges(self):
         bundle = {
             "kg_edges": [
                 {
-                    "edge_id": "EVOLVES_TO_A1__A2",
+                    "edge_id": "E1",
                     "source_type": "ClaimAssertion",
                     "source_id": "A1",
                     "relation": "EVOLVES_TO",
                     "target_type": "ClaimAssertion",
                     "target_id": "A2",
-                    "change_type": "STRENGTHENED",
-                    "authority_change": "DOWNGRADED",
-                    "grade_change": "GRADED_TO_UNGRADED",
-                    "is_clinical_reversal": False,
-                    "evolution_pattern": "SPLIT",
-                    "evolution_confidence": 0.646,
-                    "from_year": 2021,
-                    "to_year": 2025,
                 }
             ]
         }
 
-        batches = build_edge_batches(bundle, batch_size=100)
-
-        self.assertEqual(len(batches), 1)
-        self.assertIn("MERGE (s)-[r:EVOLVES_TO", batches[0].statement)
-        self.assertIn("MATCH (s:ClaimAssertion {assertion_id: row.source_id})", batches[0].statement)
-        self.assertIn("MATCH (t:ClaimAssertion {assertion_id: row.target_id})", batches[0].statement)
-        props = batches[0].parameters["rows"][0]["props"]
-        self.assertEqual(props["change_type"], "STRENGTHENED")
-        self.assertEqual(props["authority_change"], "DOWNGRADED")
-        self.assertEqual(props["grade_change"], "GRADED_TO_UNGRADED")
-        self.assertFalse(props["is_clinical_reversal"])
-        self.assertEqual(props["evolution_pattern"], "SPLIT")
-        self.assertEqual(props["evolution_confidence"], 0.646)
-        self.assertEqual(props["from_year"], 2021)
-        self.assertEqual(props["to_year"], 2025)
-
-    def test_merge_extra_edges_extends_bundle_without_mutating_input(self):
-        bundle = {"kg_edges": [{"edge_id": "E1"}], "kg_claims": [{"claim_id": "C1"}]}
-        extra_edges = [{"edge_id": "E2", "relation": "EVOLVES_TO"}]
-
-        merged = merge_extra_edges(bundle, extra_edges)
-
-        self.assertEqual([edge["edge_id"] for edge in merged["kg_edges"]], ["E1", "E2"])
-        self.assertEqual([edge["edge_id"] for edge in bundle["kg_edges"]], ["E1"])
-        self.assertEqual(merged["kg_claims"], [{"claim_id": "C1"}])
+        with self.assertRaisesRegex(ValueError, "EVOLVES_TO is not supported"):
+            build_edge_batches(bundle, batch_size=100)
 
     def test_builds_direct_semantic_entity_edges_with_qualifier_properties(self):
         bundle = {
