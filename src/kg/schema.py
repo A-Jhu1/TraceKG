@@ -1,4 +1,4 @@
-"""Data contracts for the clean claim-centered temporal guideline KG."""
+"""Data contracts for the clean claim-centered KDIGO2025 guideline KG snapshot."""
 
 from __future__ import annotations
 

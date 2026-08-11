@@ -72,3 +72,16 @@ def test_scanner_rejects_imports_of_retired_temporal_modules(tmp_path: Path):
     errors = scan_repository(tmp_path)
 
     assert any("retired temporal import" in error for error in errors)
+
+
+def test_live_repository_matches_kdigo2025_contract():
+    assert scan_repository(Path.cwd()) == []
+
+
+def test_scanner_rejects_missing_and_non_active_output_directories(tmp_path: Path):
+    (tmp_path / "outputs/Docling/KDIGO2021").mkdir(parents=True)
+
+    errors = scan_repository(tmp_path)
+
+    assert any("missing active output directory" in error for error in errors)
+    assert any("non-active output directory" in error for error in errors)

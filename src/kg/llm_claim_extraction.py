@@ -177,7 +177,7 @@ Input is one Recommendation or Practice Point plus a closed list of normalized e
 Extract claim-scoped semantic edges and condition structure. Do NOT output global medical facts.
 
 Version and metadata rules:
-- This prompt is version-agnostic and supports KDIGO2012, KDIGO2021, and KDIGO2025 claims.
+- This active prompt is fixed to KDIGO2025 claims.
 - Do not hardcode source_year, source_guideline, or output file paths in the JSON response.
 - The pipeline copies source_year, source_guideline, source_statement_id, source_section, source_page, and claim_text from the claim row after validation.
 - The JSON response must contain only the top-level extraction object below; do not output FILE sections, legacy top-level paths, or versioned output paths.

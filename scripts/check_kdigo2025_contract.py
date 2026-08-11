@@ -44,6 +44,17 @@ IGNORED_DIRECTORY_NAMES = {
     "__pycache__",
 }
 
+REQUIRED_ACTIVE_OUTPUT_DIRECTORIES = (
+    Path("outputs/Docling/KDIGO2025"),
+    Path("outputs/NER/KDIGO2025"),
+    Path("outputs/NER_review/KDIGO2025"),
+    Path("outputs/RE/KDIGO2025"),
+    Path("outputs/KG/KDIGO2025"),
+    Path("outputs/RAG/index"),
+    Path("outputs/RAG/eval"),
+    Path("outputs/RAG/results"),
+)
+
 
 def _is_ignored(relative: Path) -> bool:
     return any(part in IGNORED_DIRECTORY_NAMES for part in relative.parts)
@@ -54,6 +65,24 @@ def scan_repository(root: Path) -> list[str]:
 
     root = root.resolve()
     errors: list[str] = []
+    if (root / "outputs").exists():
+        for required in REQUIRED_ACTIVE_OUTPUT_DIRECTORIES:
+            if not (root / required).is_dir():
+                errors.append(f"missing active output directory: {required.as_posix()}")
+        for stage in ("Docling", "NER", "NER_review", "RE", "KG"):
+            stage_root = root / "outputs" / stage
+            if not stage_root.is_dir():
+                continue
+            for directory in stage_root.iterdir():
+                if (
+                    directory.is_dir()
+                    and directory.name.startswith("KDIGO")
+                    and directory.name != "KDIGO2025"
+                ):
+                    errors.append(
+                        f"non-active output directory: "
+                        f"{directory.relative_to(root).as_posix()}"
+                    )
     for path in root.rglob("*"):
         relative = path.relative_to(root)
         if _is_ignored(relative):

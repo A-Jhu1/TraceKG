@@ -15,6 +15,7 @@ outputs/extracted_images/*
 outputs/results/*
 outputs/figure_table_review/*
 outputs/KG/*
+!outputs/KG/README.md
 outputs/RAG/
 !outputs/extracted_images/.gitkeep
 !outputs/results/.gitkeep

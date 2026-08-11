@@ -25,6 +25,10 @@
                       "sha256":  "CE66F70645047DAA1349A149AB04CBBB10AACAE0892C1060E2B44A82D81227C9"
                   },
                   {
+                      "path":  "historical/KDIGO2012/artifacts/extracted_images/Algorithm_1.jpg",
+                      "sha256":  "32851E3357DA1C9ADCBC80A589B5BAF93F4B455F67F8377083A7320694705D56"
+                  },
+                  {
                       "path":  "historical/KDIGO2012/artifacts/KG/kg_assertions.jsonl",
                       "sha256":  "37D28C5F79A0AE5A9A2AC22106814C8F251100478A47EBB0B2D2272647916974",
                       "rows":  27

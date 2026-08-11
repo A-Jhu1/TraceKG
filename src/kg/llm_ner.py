@@ -60,7 +60,7 @@ class MentionCandidate:
         }
 
 
-NER_PROMPT_TEMPLATE = """You are an expert medical guideline NER extractor for a temporal clinical knowledge graph.
+NER_PROMPT_TEMPLATE = """You are an expert medical guideline NER extractor for the KDIGO2025 clinical knowledge graph snapshot.
 
 Task:
 Extract concise, standardizable medical mentions from the input Recommendation or Practice Point.
