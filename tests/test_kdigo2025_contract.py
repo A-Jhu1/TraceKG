@@ -39,3 +39,36 @@ def test_scanner_ignores_generated_and_cache_directories(tmp_path: Path):
     bytecode_module.write_text("", encoding="utf-8")
 
     assert scan_repository(tmp_path) == []
+
+
+def test_scanner_rejects_retired_temporal_trees(tmp_path: Path):
+    retired_paths = (
+        "experiments/temporal_kg_rag_vs_no_kg/README.md",
+        "experiments/temporal_kg_rag_failure_case_showcase/showcase.py",
+        "qa/manual_temporal_benchmark/README.md",
+    )
+    for relative in retired_paths:
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("retired", encoding="utf-8")
+
+    errors = scan_repository(tmp_path)
+
+    for relative in retired_paths:
+        assert any(relative in error for error in errors)
+
+
+def test_scanner_rejects_imports_of_retired_temporal_modules(tmp_path: Path):
+    imports = tmp_path / "src/active.py"
+    imports.parent.mkdir(parents=True)
+    imports.write_text(
+        "from src.kg.temporal_lineage import build_lineage\n"
+        "from src.kg_rag.temporal_intent import classify\n"
+        "from src.kg_rag.temporal_reranker import rerank\n"
+        "from src.kg_rag.evolution_retriever import retrieve\n",
+        encoding="utf-8",
+    )
+
+    errors = scan_repository(tmp_path)
+
+    assert any("retired temporal import" in error for error in errors)

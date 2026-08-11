@@ -52,7 +52,6 @@ def _complete_packet() -> dict:
         "score_components": {
             "relation": 1.0,
             "condition": 1.0,
-            "temporal": 1.0,
             "qualifier": 1.0,
         }
     }
@@ -157,24 +156,9 @@ def test_legacy_packet_recomputes_all_four_features_without_mutating_source():
     assert components == {
         "relation": 1.0,
         "condition": 1.0,
-        "temporal": 1.0,
         "qualifier": 1.0,
     }
     assert packet == before
-
-
-def test_legacy_recompute_passes_classified_evolution_intent_to_temporal_feature():
-    packet = {
-        "claim_id": "C-OLD",
-        "source_year": 2021,
-        "valid_status": "obsolete",
-    }
-
-    components = recompute_cached_score_components(
-        "What was the evolution of the treatment recommendation?", packet
-    )
-
-    assert components["temporal"] == 0.75
 
 
 def test_replay_recomputes_missing_components_and_audits_provenance():
@@ -223,7 +207,6 @@ def test_stored_score_components_win_over_recomputable_raw_packet():
         "score_components": {
             "relation": 0.0,
             "condition": 0.0,
-            "temporal": 0.0,
             "qualifier": 0.0,
         },
         "source_year": 2025,
@@ -350,23 +333,20 @@ def test_preregistered_grid_is_exact_and_contains_64_candidates():
     "stored",
     [
         None,
-        {"relation": 1.0, "condition": 1.0, "temporal": 1.0},
+        {"relation": 1.0, "condition": 1.0},
         {
             "relation": math.nan,
             "condition": 1.0,
-            "temporal": 1.0,
             "qualifier": 1.0,
         },
         {
             "relation": True,
             "condition": 1.0,
-            "temporal": 1.0,
             "qualifier": 1.0,
         },
         {
             "relation": 1.1,
             "condition": 1.0,
-            "temporal": 1.0,
             "qualifier": 1.0,
         },
     ],

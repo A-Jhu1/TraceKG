@@ -23,6 +23,9 @@ from src.kg_rag.mcq_evaluator import (
 )
 from src.kg_rag.neo4j_retriever import Neo4jConnectionError
 
+ACTIVE_VERSION = "KDIGO2025"
+ACTIVE_SOURCE_YEAR = 2025
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(
@@ -33,8 +36,6 @@ def main() -> None:
         default="qa/unified_evaluation/kdigo2025_guideline_52.jsonl",
         help="MCQ JSONL evaluation dataset.",
     )
-    parser.add_argument("--version", default="KDIGO2025", help="Guideline version label for output metadata.")
-    parser.add_argument("--source-year", type=int, default=2025, help="Neo4j Claim.source_year filter.")
     parser.add_argument("--topk-each", type=int, default=20, help="Neo4j retrieval candidate count.")
     parser.add_argument("--final-topk", type=int, default=5, help="Evidence packet count given to the LLM.")
     parser.add_argument(
@@ -74,7 +75,6 @@ def main() -> None:
 
     llm_client, llm_config = build_llm_client(args)
     retriever = build_neo4j_retriever(
-        source_year=args.source_year,
         env_path=args.env,
         neo4j_http_url=args.neo4j_http_url,
         neo4j_database=args.neo4j_database,
@@ -87,8 +87,8 @@ def main() -> None:
             questions,
             retriever=retriever,
             llm_client=llm_client,
-            source_year=args.source_year,
-            version=args.version,
+            source_year=ACTIVE_SOURCE_YEAR,
+            version=ACTIVE_VERSION,
             topk_each=args.topk_each,
             final_topk=args.final_topk,
             kg_fallback_mode=args.kg_fallback_mode,
@@ -99,7 +99,7 @@ def main() -> None:
         print(f"Neo4j evaluation failed: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc
 
-    output_prefix = args.version.lower()
+    output_prefix = ACTIVE_VERSION.lower()
     out_dir = Path(args.out_dir)
     summary_path = Path(args.summary_out) if args.summary_out else out_dir / f"{output_prefix}_neo4j_vs_llm_summary.json"
     details_path = Path(args.details_out) if args.details_out else out_dir / f"{output_prefix}_neo4j_vs_llm_results.jsonl"

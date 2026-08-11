@@ -249,14 +249,10 @@ class MCQNeo4jEvaluationTests(unittest.TestCase):
 
     def test_build_neo4j_retriever_never_uses_local_corpus(self):
         fake_client = object()
-        with patch("src.kg_rag.mcq_evaluator.HybridKGRAGRetriever") as retriever_cls:
-            build_neo4j_retriever(neo4j_client=fake_client, source_year=2025)
+        with patch("src.kg_rag.mcq_evaluator.SingleSnapshotKGRAGRetriever") as retriever_cls:
+            build_neo4j_retriever(neo4j_client=fake_client)
 
-        retriever_cls.assert_called_once_with(
-            backend="neo4j",
-            neo4j_client=fake_client,
-            source_year=2025,
-        )
+        retriever_cls.assert_called_once_with(neo4j_client=fake_client)
 
     def test_build_retrieval_query_uses_question_only_and_options_are_separate(self):
         question = parse_mcq_row(

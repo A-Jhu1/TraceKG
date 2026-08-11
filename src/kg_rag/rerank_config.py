@@ -10,19 +10,17 @@ from math import fsum, isclose, isfinite
 class RerankWeights:
     """Weights used to combine retrieval and structured evidence signals."""
 
-    retrieval: float = 0.30
-    relation: float = 0.20
-    condition: float = 0.20
-    temporal: float = 0.15
-    qualifier: float = 0.10
-    confidence: float = 0.05
+    retrieval: float = 0.35
+    relation: float = 0.225
+    condition: float = 0.225
+    qualifier: float = 0.125
+    confidence: float = 0.075
 
     def as_dict(self) -> dict[str, float]:
         return {
             "retrieval": self.retrieval,
             "relation": self.relation,
             "condition": self.condition,
-            "temporal": self.temporal,
             "qualifier": self.qualifier,
             "confidence": self.confidence,
         }
@@ -35,8 +33,6 @@ class RerankConfig:
     weights: RerankWeights = field(default_factory=RerankWeights)
     use_evidence_aware_score: bool = True
     hard_filter_population_mismatch: bool = True
-    hard_filter_year_mismatch: bool = True
-    hard_filter_obsolete_current: bool = True
 
     @classmethod
     def rrf_only(cls) -> "RerankConfig":
@@ -45,14 +41,11 @@ class RerankConfig:
                 retrieval=1.0,
                 relation=0.0,
                 condition=0.0,
-                temporal=0.0,
                 qualifier=0.0,
                 confidence=0.0,
             ),
             use_evidence_aware_score=False,
             hard_filter_population_mismatch=False,
-            hard_filter_year_mismatch=False,
-            hard_filter_obsolete_current=False,
         )
 
     def enabled_features(self) -> tuple[str, ...]:

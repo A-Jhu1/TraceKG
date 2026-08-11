@@ -1,13 +1,11 @@
 import unittest
 
-from src.kg.schema import ValidStatus
 from src.kg_rag.neo4j_retriever import row_to_assertion_item, row_to_claim_item
 from src.kg_rag.rerank_features import (
     FeatureResult,
     condition_feature,
     qualifier_feature,
     relation_feature,
-    temporal_feature,
 )
 
 
@@ -366,119 +364,6 @@ class RerankFeatureTests(unittest.TestCase):
 
         self.assertEqual(result.status, "UNKNOWN")
         self.assertFalse(result.hard_filter)
-
-    def test_temporal_rejects_future_source_for_historical_question(self):
-        result = temporal_feature("What did the 2021 guideline recommend?", {"source_year": 2025})
-
-        self.assertEqual(result.status, "MISMATCHED")
-        self.assertTrue(result.hard_filter)
-
-    def test_temporal_current_query_keeps_older_source_unknown(self):
-        result = temporal_feature("What is the current recommendation?", {"source_year": 2021})
-
-        self.assertEqual(result.status, "UNKNOWN")
-        self.assertEqual(result.score, 0.6)
-
-    def test_temporal_current_query_rejects_obsolete_requested_year(self):
-        result = temporal_feature(
-            "Is the 2021 recommendation current?",
-            {"source_year": 2021, "valid_status": "obsolete"},
-        )
-
-        self.assertEqual(result.status, "MISMATCHED")
-        self.assertTrue(result.hard_filter)
-
-    def test_temporal_aggregates_year_and_current_validity_conflicts(self):
-        result = temporal_feature(
-            "What is the current 2025 treatment recommendation?",
-            {"source_year": 2021, "valid_status": "superseded"},
-        )
-
-        self.assertEqual(result.status, "MISMATCHED")
-        self.assertEqual(result.score, 0.0)
-        self.assertTrue(result.hard_filter)
-        self.assertEqual(
-            result.reasons,
-            (
-                "source year 2021 does not match requested year",
-                "current query excludes superseded evidence",
-            ),
-        )
-
-    def test_temporal_explicit_current_intent_rejects_invalid_generic_evidence(self):
-        result = temporal_feature(
-            "IgAN treatment",
-            {"source_year": 2021, "valid_status": "superseded"},
-            temporal_intent="CURRENT",
-        )
-
-        self.assertEqual(result.status, "MISMATCHED")
-        self.assertTrue(result.hard_filter)
-
-    def test_temporal_explicit_history_and_evolution_preserve_old_evidence(self):
-        for intent in ("HISTORY", "HISTORICAL", "EVOLUTION"):
-            with self.subTest(intent=intent):
-                result = temporal_feature(
-                    "IgAN treatment",
-                    {"source_year": 2021, "valid_status": "superseded"},
-                    temporal_intent=intent,
-                )
-                self.assertEqual(result.status, "PARTIAL")
-                self.assertFalse(result.hard_filter)
-
-    def test_temporal_explicit_history_still_enforces_requested_year(self):
-        result = temporal_feature(
-            "What did the 2021 guideline recommend?",
-            {"source_year": 2025, "valid_status": "current"},
-            temporal_intent="HISTORY",
-        )
-
-        self.assertEqual(result.status, "MISMATCHED")
-        self.assertTrue(result.hard_filter)
-
-    def test_temporal_historical_intent_keeps_old_superseded_evidence_non_hard(self):
-        result = temporal_feature("Historically, what was recommended before the update?", {"source_year": 2021, "valid_status": "superseded"})
-
-        self.assertEqual(result.status, "PARTIAL")
-        self.assertEqual(result.score, 0.75)
-        self.assertFalse(result.hard_filter)
-
-    def test_temporal_generic_query_keeps_old_evidence_non_hard_without_current_intent(self):
-        result = temporal_feature("IgAN treatment", {"source_year": 2021, "valid_status": "superseded"})
-
-        self.assertEqual(result.status, "PARTIAL")
-        self.assertFalse(result.hard_filter)
-
-    def test_temporal_rejects_canonical_invalid_statuses_and_accepts_enum_values(self):
-        for status in ("contradicted", "not_reaffirmed", ValidStatus.SUPERSEDED):
-            with self.subTest(status=status):
-                result = temporal_feature("What is the current recommendation?", {"source_year": 2025, "valid_status": status})
-                self.assertEqual(result.status, "MISMATCHED")
-                self.assertTrue(result.hard_filter)
-
-    def test_temporal_marks_updated_2025_evidence_as_current_with_reason(self):
-        result = temporal_feature("What is the current recommendation?", {"source_year": 2025, "valid_status": ValidStatus.UPDATED})
-
-        self.assertEqual(result.status, "PARTIAL")
-        self.assertEqual(result.score, 0.75)
-        self.assertIn("updated", result.reasons)
-        self.assertIn("successor exists", result.reasons)
-
-    def test_temporal_updated_predecessor_with_successor_is_partial_for_current_query(self):
-        result = temporal_feature(
-            "What is the current recommendation?",
-            {
-                "source_year": 2025,
-                "valid_status": "updated",
-                "temporal": {"successor_claim_ids": ["C_NEW"]},
-            },
-        )
-
-        self.assertEqual(result.status, "PARTIAL")
-        self.assertEqual(result.score, 0.75)
-        self.assertFalse(result.hard_filter)
-        self.assertIn("updated", result.reasons)
-        self.assertIn("successor exists", result.reasons)
 
     def test_qualifier_strength_query_does_not_accept_only_polarity(self):
         result = qualifier_feature(

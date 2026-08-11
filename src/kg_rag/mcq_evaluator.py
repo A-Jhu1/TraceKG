@@ -13,9 +13,9 @@ from .evidence_gate import (
     evaluate_evidence_gate,
     sanitize_option_support_score,
 )
-from .hybrid_retriever import HybridKGRAGRetriever
 from .neo4j_retriever import Neo4jHTTPClient
 from .rag_prompt import format_evidence_for_llm
+from .snapshot_retriever import SingleSnapshotKGRAGRetriever
 
 
 ANSWER_CHOICES = ("A", "B", "C", "D", "E")
@@ -117,13 +117,12 @@ def load_mcq_questions(path: str | Path) -> list[MCQQuestion]:
 def build_neo4j_retriever(
     *,
     neo4j_client: Any | None = None,
-    source_year: int = 2025,
     env_path: str | Path = ".env",
     neo4j_http_url: str | None = None,
     neo4j_database: str | None = None,
     neo4j_user: str | None = None,
     neo4j_password: str | None = None,
-) -> HybridKGRAGRetriever:
+) -> SingleSnapshotKGRAGRetriever:
     if neo4j_client is None:
         neo4j_client = Neo4jHTTPClient.from_env(
             env_path,
@@ -132,11 +131,7 @@ def build_neo4j_retriever(
             user=neo4j_user,
             password=neo4j_password,
         )
-    return HybridKGRAGRetriever(
-        backend="neo4j",
-        neo4j_client=neo4j_client,
-        source_year=source_year,
-    )
+    return SingleSnapshotKGRAGRetriever(neo4j_client=neo4j_client)
 
 
 def evaluate_mcq_questions(
@@ -995,7 +990,7 @@ def _flatten_packet_text(value: Any, *, include_ids: bool = True) -> str:
                     or key in {"source_statement_id", "source_year", "source_page"}
                 ):
                     continue
-                if key in {"final_score", "rrf_score", "condition_score", "version_score"}:
+                if key in {"final_score", "rrf_score", "condition_score"}:
                     continue
                 collect(nested)
         elif isinstance(item, list):

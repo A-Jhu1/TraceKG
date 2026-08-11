@@ -4,9 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from .temporal_intent import classify_temporal_intent
-
-
 def format_evidence_for_llm(evidence_packets: list[dict[str, Any]]) -> str:
     sections: list[str] = []
     for index, packet in enumerate(evidence_packets, start=1):
@@ -69,24 +66,6 @@ def format_evidence_for_llm(evidence_packets: list[dict[str, Any]]) -> str:
                     sections.append(f"  applies_to_assertion_ids: {', '.join(applies_to)}")
                 if group.get("description"):
                     sections.append(f"  description: {group.get('description')}")
-        temporal = packet.get("temporal") or {}
-        if temporal:
-            sections.append("temporal_context:")
-            if temporal.get("lineage_id"):
-                sections.append(f"- lineage_id: {temporal.get('lineage_id')}")
-            if temporal.get("change_type"):
-                sections.append(f"- temporal_change: {temporal.get('change_type')}")
-            if temporal.get("is_clinical_reversal"):
-                sections.append("- clinical_reversal: true")
-            if temporal.get("change_summary"):
-                sections.append(f"- change_summary: {temporal.get('change_summary')}")
-            condition_delta = temporal.get("condition_delta")
-            if isinstance(condition_delta, dict):
-                sections.append(f"- condition_delta: {condition_delta}")
-            if temporal.get("predecessor_claim_ids"):
-                sections.append(f"- predecessor_claim_ids: {', '.join(temporal.get('predecessor_claim_ids'))}")
-            if temporal.get("successor_claim_ids"):
-                sections.append(f"- successor_claim_ids: {', '.join(temporal.get('successor_claim_ids'))}")
         sections.append("")
     return "\n".join(sections).strip()
 
@@ -157,26 +136,12 @@ def _as_list(value: Any) -> list[str]:
 
 def build_rag_prompt(question: str, evidence_packets: list[dict[str, Any]]) -> str:
     evidence_text = format_evidence_for_llm(evidence_packets)
-    temporal_intent = classify_temporal_intent(question)
-    temporal_policy = _temporal_policy_text(temporal_intent.intent)
     return (
-        "Answer the clinical guideline question using only the evidence below. "
-        "Mention the guideline year and statement ID when relevant. "
-        "Do not treat UNKNOWN applicability as MATCHED; state that patient applicability "
-        "cannot be determined when required information is absent.\n"
-        f"Temporal intent: {temporal_intent.intent}. {temporal_policy}\n\n"
+        "Answer using only the supplied KDIGO 2025 evidence. "
+        "Do not introduce medical facts absent from the Evidence Packet. "
+        "Treat UNKNOWN applicability as unresolved, not matched. "
+        "Cite statement ID and section when available.\n\n"
         f"[Question]\n{question}\n\n"
         f"[Evidence]\n{evidence_text}\n\n"
         "[Answer]"
-    )
-
-
-def _temporal_policy_text(intent: str) -> str:
-    if intent == "HISTORICAL":
-        return "Use the explicitly requested guideline year; do not replace historical evidence with a newer version."
-    if intent == "EVOLUTION":
-        return "Compare both versions and state the clinical core, change type, and condition differences."
-    return (
-        "Use the latest successor for current recommendations. Enforce newer NARROWED conditions, "
-        "do not use removed or clinically reversed predecessors as current support, and avoid duplicate lineage evidence."
     )

@@ -20,7 +20,6 @@ from .confidence import score_claims
 from .normalization import CandidateReranker, HybridEntityNormalizer, UMLSClient
 from .entity_normalizer import ENTITY_DEFINITIONS, Entity, EntityMention, EntityNormalizer
 from .evidence_linker import build_evidence
-from .evolution_aligner import align_claims
 from .input_adapter import GuidelineDocument, StatementRecord, load_guideline_document
 from .llm_config import LLMClient, LLMConfig
 from .llm_ner import (
@@ -152,15 +151,14 @@ class KGConstructionPipeline:
                     replace(entity, external_mappings=[mapping]),
                 )
 
-        evolution_edges = align_claims(claims)
-        scored_claims = score_claims(claims, evolution_edges)
+        scored_claims = score_claims(claims)
         entity_clusters = self._build_entity_clusters()
 
         return KnowledgeGraphBundle(
             entities=sorted(entities_by_id.values(), key=lambda item: item.entity_id),
             claims=sorted(scored_claims, key=lambda item: (item.source.source_year, item.claim_id)),
             evidence=sorted(evidence, key=lambda item: item.evidence_id),
-            evolution_edges=sorted(evolution_edges, key=lambda item: (item.old_claim_id, item.new_claim_id)),
+            evolution_edges=[],
             external_mappings=sorted(self._external_mappings_by_key.values(), key=lambda item: (item.entity_id, item.external_source, item.external_id)),
             mention_entity_map=sorted(self._mention_entity_maps, key=lambda item: item.mention_id),
             normalization_reviews=sorted(self._normalization_reviews, key=lambda item: item.review_id),

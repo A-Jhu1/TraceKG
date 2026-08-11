@@ -16,6 +16,19 @@ FORBIDDEN_RUNTIME_NAMES = {
     "temporal_reranker.py",
 }
 
+FORBIDDEN_PREFIXES = (
+    Path("experiments/temporal_kg_rag_vs_no_kg"),
+    Path("experiments/temporal_kg_rag_failure_case_showcase"),
+    Path("qa/manual_temporal_benchmark"),
+)
+
+FORBIDDEN_TEMPORAL_IMPORT_TOKENS = (
+    "src.kg.temporal_",
+    ".temporal_intent",
+    ".temporal_reranker",
+    ".evolution_retriever",
+)
+
 FORBIDDEN_ACTIVE_MARKDOWN_TOKENS = (
     "KDIGO2012",
     "KDIGO 2012",
@@ -41,14 +54,34 @@ def scan_repository(root: Path) -> list[str]:
 
     root = root.resolve()
     errors: list[str] = []
+    for path in root.rglob("*"):
+        relative = path.relative_to(root)
+        if _is_ignored(relative):
+            continue
+        for prefix in FORBIDDEN_PREFIXES:
+            if relative == prefix or prefix in relative.parents:
+                errors.append(f"retired temporal path exists: {relative.as_posix()}")
+                break
+
     for path in root.rglob("*.py"):
         relative = path.relative_to(root)
         if _is_ignored(relative):
+            continue
+        if relative.as_posix() in {
+            "scripts/check_kdigo2025_contract.py",
+            "tests/test_kdigo2025_contract.py",
+        }:
             continue
         if path.name in FORBIDDEN_RUNTIME_NAMES:
             errors.append(
                 f"retired runtime module exists: {relative.as_posix()}"
             )
+        source = path.read_text(encoding="utf-8")
+        for token in FORBIDDEN_TEMPORAL_IMPORT_TOKENS:
+            if token in source:
+                errors.append(
+                    f"retired temporal import {token}: {relative.as_posix()}"
+                )
 
     docs_root = root / "docs"
     if docs_root.exists():

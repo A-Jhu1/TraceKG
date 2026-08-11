@@ -4,36 +4,25 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from typing import Any
 
 from .rerank_config import RerankConfig
-from .rerank_features import condition_feature, qualifier_feature, relation_feature, temporal_feature
+from .rerank_features import condition_feature, qualifier_feature, relation_feature
 from .text_utils import normalize_text, tokenize
 
 SOURCE_WEIGHTS = {
     "kg": 0.60,
     "bm25": 0.40,
-    "evolution": 0.55,
 }
 
-# Clinical graph rows own the representative claim structure. Evolution/vector/
-# BM25 may add only temporal sidecars; unknown sources tie-break lexically.
+# Clinical graph rows own the representative claim structure; other sources
+# are used only when no graph result exists.
 ITEM_SOURCE_PRIORITY = {
     "graph": 40,
     "kg": 40,
     "neo4j": 40,
-    "evolution": 30,
     "vector": 20,
     "bm25": 10,
-}
-
-TEMPORAL_SIDECAR_KEYS = {
-    "evolution_evidence",
-    "temporal",
-    "temporal_condition_score",
-    "temporal_policy",
-    "temporal_score",
 }
 
 CONDITION_KEYWORDS = [
@@ -99,16 +88,6 @@ def relation_match_score(query: str, item: dict[str, Any]) -> float:
     return 0.55
 
 
-def version_score(query: str, item: dict[str, Any]) -> float:
-    source_year = _safe_positive_integer(item.get("source_year"))
-    explicit_years = re.findall(r"\b(2012|2021|2025)\b", str(query))
-    if explicit_years:
-        return 1.0 if source_year is not None and str(source_year) in explicit_years else 0.6
-    if source_year is None:
-        return 0.8
-    return 1.0 if source_year == 2025 else 0.75
-
-
 def rrf_fusion(
     query: str,
     result_lists: dict[str, list[dict[str, Any]]],
@@ -117,10 +96,7 @@ def rrf_fusion(
     topk: int = 5,
     use_confidence: bool = True,
     use_condition: bool = True,
-    use_version: bool = True,
     use_relation: bool = True,
-    use_temporal: bool = True,
-    temporal_intent: str = "CURRENT",
     rerank_config: RerankConfig | None = None,
 ) -> list[dict[str, Any]]:
     config = rerank_config if rerank_config is not None else RerankConfig.rrf_only()
@@ -184,28 +160,20 @@ def rrf_fusion(
         c_current = clamp01(item.get("C_current"), default=0.5) if use_confidence else 1.0
         relation = relation_feature(query, item)
         condition = condition_feature(query, item)
-        temporal = temporal_feature(query, item, temporal_intent=temporal_intent)
         qualifier = qualifier_feature(query, item)
         rel_score = relation.score if use_relation else 1.0
         cond_score = condition.score if use_condition else 1.0
-        ver_score = version_score(query, item) if use_version else 1.0
-        temporal_score = clamp01(item.get("temporal_score", 1.0)) if use_temporal else 1.0
-        temporal_condition_score = (
-            clamp01(item.get("temporal_condition_score", 1.0)) if use_temporal else 1.0
-        )
         retrieval_score = float(entry["rrf_score"]) / max_rrf if max_rrf > 0 else 0.0
         components = {
             "retrieval": retrieval_score,
             "relation": rel_score,
             "condition": cond_score,
-            "temporal": temporal.score if use_temporal else 1.0,
             "qualifier": qualifier.score,
             "confidence": c_current,
         }
         feature_results = {
             "relation": relation,
             "condition": condition,
-            "temporal": temporal,
             "qualifier": qualifier,
         }
         hard_filter_reasons = tuple(
@@ -216,7 +184,6 @@ def rrf_fusion(
                 feature,
                 config,
                 use_condition=use_condition,
-                use_temporal=use_temporal,
             )
         )
         excluded = bool(config.use_evidence_aware_score and hard_filter_reasons)
@@ -234,9 +201,6 @@ def rrf_fusion(
                 "relation_score": rel_score,
                 "condition_score": cond_score,
                 "qualifier_score": qualifier.score,
-                "version_score": ver_score,
-                "temporal_score": temporal_score,
-                "temporal_condition_score": temporal_condition_score,
                 "score_components": components,
                 "feature_statuses": {
                     name: feature.status for name, feature in feature_results.items()
@@ -259,15 +223,12 @@ def _enabled_hard_filter_reasons(
     config: RerankConfig,
     *,
     use_condition: bool,
-    use_temporal: bool,
 ) -> tuple[str, ...]:
     """Apply the validated per-conflict switches without making soft features exclusive."""
 
-    if feature_name not in {"condition", "temporal"} or not feature.hard_filter:
+    if feature_name != "condition" or not feature.hard_filter:
         return ()
     if feature_name == "condition" and not use_condition:
-        return ()
-    if feature_name == "temporal" and not use_temporal:
         return ()
     reasons = tuple(feature.reasons)
     if feature_name == "condition":
@@ -275,16 +236,7 @@ def _enabled_hard_filter_reasons(
         if is_population_conflict and not config.hard_filter_population_mismatch:
             return ()
         return reasons
-    enabled: list[str] = []
-    for reason in reasons:
-        is_year_conflict = "source year" in reason and "requested year" in reason
-        if is_year_conflict and not config.hard_filter_year_mismatch:
-            continue
-        is_obsolete_current = "current query excludes" in reason
-        if is_obsolete_current and not config.hard_filter_obsolete_current:
-            continue
-        enabled.append(reason)
-    return tuple(enabled)
+    return ()
 
 
 def _candidate_id(result: dict[str, Any], item: dict[str, Any]) -> str:
@@ -315,7 +267,7 @@ def _stable_result_key(result: dict[str, Any]) -> str:
 def _representative_item(
     source_items: dict[str, dict[str, Any]],
 ) -> tuple[str, dict[str, Any]]:
-    """Select an authoritative source deterministically and add only temporal sidecars."""
+    """Select an authoritative source deterministically."""
 
     ordered_sources = sorted(
         source_items,
@@ -324,13 +276,7 @@ def _representative_item(
     if not ordered_sources:
         return "", {}
     representative_source = ordered_sources[0]
-    representative = dict(source_items[representative_source])
-    for source in ordered_sources[1:]:
-        sidecar = source_items[source]
-        for key in sorted(TEMPORAL_SIDECAR_KEYS):
-            if key not in representative and key in sidecar:
-                representative[key] = sidecar[key]
-    return representative_source, representative
+    return representative_source, dict(source_items[representative_source])
 
 
 def _query_condition_terms(query: str) -> list[str]:

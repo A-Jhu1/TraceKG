@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 GateStatus = Literal["SUFFICIENT", "INSUFFICIENT", "CONFLICTING"]
 GateRoute = Literal["kg_llm", "only_llm"]
-_REQUIRED_COMPONENTS = ("relation", "condition", "temporal", "qualifier")
+_REQUIRED_COMPONENTS = ("relation", "condition", "qualifier")
 
 
 def _validated_unit_interval(name: str, value: Any) -> float:

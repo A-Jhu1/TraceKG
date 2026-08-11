@@ -209,7 +209,7 @@ def test_coverage_does_not_combine_partial_components_from_unrelated_packets():
     decision = evaluate_evidence_gate(packets, thresholds=GateThresholds(min_coverage=1.0))
 
     assert decision.status == "INSUFFICIENT"
-    assert decision.coverage == 0.5
+    assert decision.coverage == pytest.approx(2 / 3)
 
 
 def test_filtered_conflict_remains_audit_only_when_eligible_evidence_is_sufficient():

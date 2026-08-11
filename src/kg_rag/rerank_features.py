@@ -114,50 +114,6 @@ def condition_feature(query: str, item: dict[str, Any]) -> FeatureResult:
     return FeatureResult(1.0, "MATCHED", prefix + ("all condition constraints satisfied",))
 
 
-def temporal_feature(
-    query: str,
-    item: dict[str, Any],
-    *,
-    temporal_intent: str | None = None,
-) -> FeatureResult:
-    """Check historical intent and canonical current-evidence validity."""
-
-    text = str(query)
-    requested_years = {int(value) for value in re.findall(r"\b(2012|2021|2025)\b", text)}
-    source_year = _source_year(item.get("source_year"))
-    status = _status_text(item.get("valid_status") or item.get("status"))
-    lower_text = text.lower()
-    lexical_current = any(term in lower_text for term in ("current", "currently", "latest", "now", "today", "most recent"))
-    lexical_historical = any(term in lower_text for term in ("historically", "historical", "former", "previous", "previously", "before the update", "prior"))
-    explicit_intent = str(temporal_intent or "").upper()
-    if explicit_intent:
-        asks_current = explicit_intent == "CURRENT"
-        asks_historical = explicit_intent in {"HISTORY", "HISTORICAL", "EVOLUTION"}
-    else:
-        asks_current = lexical_current
-        asks_historical = lexical_historical
-    if asks_historical and not requested_years and status in _INVALID_CURRENT_STATUSES:
-        return FeatureResult(0.75, "PARTIAL", ("historical intent", f"{status} evidence"))
-    hard_conflicts: list[str] = []
-    if requested_years and source_year is not None and source_year not in requested_years:
-        hard_conflicts.append(f"source year {source_year} does not match requested year")
-    if asks_current and status in _INVALID_CURRENT_STATUSES:
-        hard_conflicts.append(f"current query excludes {status} evidence")
-    if hard_conflicts:
-        return FeatureResult(0.0, "MISMATCHED", tuple(hard_conflicts), True)
-    if requested_years:
-        if source_year is None:
-            return FeatureResult(0.6, "UNKNOWN", ("source year is unavailable",))
-        return FeatureResult(1.0, "MATCHED", (f"matched requested year {source_year}",))
-    if status == "updated":
-        return FeatureResult(0.75, "PARTIAL", ("updated", "successor exists"))
-    if status in _INVALID_CURRENT_STATUSES:
-        return FeatureResult(0.75, "PARTIAL", ("ambiguous temporal intent", f"{status} evidence"))
-    if source_year == 2025:
-        return FeatureResult(1.0, "MATCHED", ("source is available for current query",))
-    return FeatureResult(0.6, "UNKNOWN", ("source is not the current 2025 version",))
-
-
 def qualifier_feature(query: str, item: dict[str, Any]) -> FeatureResult:
     """Match a requested qualifier type against claim and assertion contracts."""
 
@@ -362,17 +318,6 @@ def _relation_details(assertion: dict[str, Any]) -> tuple[str | None, str]:
         if relation in relations:
             return intent, "negative" if negative else "positive"
     return None, "negative" if negative else "positive"
-
-
-def _source_year(value: Any) -> int | None:
-    try:
-        return int(value) if value is not None else None
-    except (TypeError, ValueError):
-        return None
-
-
-def _status_text(value: Any) -> str:
-    return str(getattr(value, "value", value) or "").lower()
 
 
 def _requested_qualifier(query: str) -> str | None:

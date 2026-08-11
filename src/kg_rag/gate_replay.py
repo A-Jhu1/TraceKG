@@ -17,9 +17,7 @@ from src.kg_rag.rerank_features import (
     condition_feature,
     qualifier_feature,
     relation_feature,
-    temporal_feature,
 )
-from src.kg_rag.temporal_intent import classify_temporal_intent
 
 
 ReplayMetrics = dict[str, Any]
@@ -30,7 +28,7 @@ _COVERAGE_SOURCES = (
     "recomputed_invalid_stored_components_v1",
     "unavailable",
 )
-_REQUIRED_COMPONENTS = ("relation", "condition", "temporal", "qualifier")
+_REQUIRED_COMPONENTS = ("relation", "condition", "qualifier")
 _RAW_SEQUENCE_FIELDS = {
     "assertions",
     "matched_assertions",
@@ -75,27 +73,23 @@ def recompute_cached_score_components(
     if not isinstance(question, str) or not question.strip():
         return {
             name: 0.0
-            for name in ("relation", "condition", "temporal", "qualifier")
+            for name in _REQUIRED_COMPONENTS
         }
     if not _raw_packet_is_usable(question, packet):
         return {
             name: 0.0
-            for name in ("relation", "condition", "temporal", "qualifier")
+            for name in _REQUIRED_COMPONENTS
         }
     try:
-        temporal_intent = classify_temporal_intent(question)
         return {
             "relation": relation_feature(question, packet).score,
             "condition": condition_feature(question, packet).score,
-            "temporal": temporal_feature(
-                question, packet, temporal_intent=temporal_intent.intent
-            ).score,
             "qualifier": qualifier_feature(question, packet).score,
         }
     except (AttributeError, TypeError, ValueError):
         return {
             name: 0.0
-            for name in ("relation", "condition", "temporal", "qualifier")
+            for name in _REQUIRED_COMPONENTS
         }
 
 

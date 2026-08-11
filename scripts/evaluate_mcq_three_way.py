@@ -17,7 +17,6 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from kg_cli_common import add_llm_arguments, build_llm_client, load_project_env
-from src.kg.version_paths import default_output_dir
 from src.kg_rag.mcq_evaluator import (
     build_neo4j_retriever,
     evaluate_mcq_questions,
@@ -33,6 +32,9 @@ from src.kg_rag.three_way_eval import (
     load_manifest_evaluation_rows,
     summarize_three_way,
 )
+
+ACTIVE_VERSION = "KDIGO2025"
+ACTIVE_SOURCE_YEAR = 2025
 
 
 def default_three_way_rerank_config() -> RerankConfig:
@@ -56,9 +58,7 @@ def main() -> None:
         default="qa/unified_evaluation/manifest.json",
         help="Unified QA manifest defining datasets and subset membership.",
     )
-    parser.add_argument("--version", default="KDIGO2025")
-    parser.add_argument("--source-year", type=int, default=2025)
-    parser.add_argument("--kg-dir", default=None)
+    parser.add_argument("--kg-dir", default="outputs/KG/KDIGO2025")
     parser.add_argument("--topk-each", type=int, default=20)
     parser.add_argument("--final-topk", type=int, default=5)
     parser.add_argument(
@@ -163,9 +163,7 @@ def main() -> None:
         progress_every=10,
     )
 
-    kg_dir = Path(args.kg_dir) if args.kg_dir else default_output_dir(
-        "KG", args.version
-    )
+    kg_dir = Path(args.kg_dir)
     bm25_retriever = RawClaimBM25RAGRetriever(kg_dir)
     print(
         f"Starting BM25 evaluation: questions={len(questions)}, model={llm_config.model}",
@@ -177,8 +175,8 @@ def main() -> None:
             [question],
             retriever=bm25_retriever,
             llm_client=llm_client,
-            source_year=args.source_year,
-            version=args.version,
+            source_year=ACTIVE_SOURCE_YEAR,
+            version=ACTIVE_VERSION,
             topk_each=args.topk_each,
             final_topk=args.final_topk,
             kg_fallback_mode=args.kg_fallback_mode,
@@ -197,7 +195,6 @@ def main() -> None:
     print("BM25 evaluation complete; starting Neo4j KG evaluation.", flush=True)
 
     kg_retriever = build_neo4j_retriever(
-        source_year=args.source_year,
         env_path=args.env,
         neo4j_http_url=args.neo4j_http_url,
         neo4j_database=args.neo4j_database,
@@ -213,8 +210,8 @@ def main() -> None:
             [question],
             retriever=kg_retriever,
             llm_client=llm_client,
-            source_year=args.source_year,
-            version=args.version,
+            source_year=ACTIVE_SOURCE_YEAR,
+            version=ACTIVE_VERSION,
             topk_each=args.topk_each,
             final_topk=args.final_topk,
             kg_fallback_mode=args.kg_fallback_mode,
@@ -238,8 +235,8 @@ def main() -> None:
         exclusions=exclusions,
     )
     summary["run_config"] = {
-        "version": args.version,
-        "source_year": args.source_year,
+        "version": ACTIVE_VERSION,
+        "source_year": ACTIVE_SOURCE_YEAR,
         "model": llm_config.model,
         "provider": llm_config.provider,
         "temperature": llm_config.temperature,

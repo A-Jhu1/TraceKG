@@ -37,8 +37,6 @@ def test_rrf_only_disables_structured_features():
     config = RerankConfig.rrf_only()
     assert config.use_evidence_aware_score is False
     assert config.hard_filter_population_mismatch is False
-    assert config.hard_filter_year_mismatch is False
-    assert config.hard_filter_obsolete_current is False
     assert config.enabled_features() == ("retrieval",)
     config.validate()
 

@@ -23,14 +23,15 @@ from src.kg_rag.mcq_evaluator import (
 )
 from src.kg_rag.neo4j_retriever import Neo4jConnectionError
 
+ACTIVE_VERSION = "KDIGO2025"
+ACTIVE_SOURCE_YEAR = 2025
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Evaluate whether option-wise Neo4j retrieval supports the correct MCQ option."
     )
     parser.add_argument("--questions", required=True, help="MCQ JSONL evaluation dataset.")
-    parser.add_argument("--version", default="KDIGO2025", help="Guideline version label for output metadata.")
-    parser.add_argument("--source-year", type=int, default=2025, help="Neo4j Claim.source_year filter.")
     parser.add_argument("--topk-each", type=int, default=20, help="Neo4j retrieval candidate count.")
     parser.add_argument("--final-topk", type=int, default=5, help="Evidence packet count retained per query.")
     parser.add_argument("--limit", type=int, default=None, help="Optional limit for smoke tests.")
@@ -50,7 +51,6 @@ def main() -> None:
         questions = questions[: args.limit]
 
     retriever = build_neo4j_retriever(
-        source_year=args.source_year,
         env_path=args.env,
         neo4j_http_url=args.neo4j_http_url,
         neo4j_database=args.neo4j_database,
@@ -62,8 +62,8 @@ def main() -> None:
         result = evaluate_mcq_retrieval_only(
             questions,
             retriever=retriever,
-            source_year=args.source_year,
-            version=args.version,
+            source_year=ACTIVE_SOURCE_YEAR,
+            version=ACTIVE_VERSION,
             topk_each=args.topk_each,
             final_topk=args.final_topk,
         )
@@ -71,7 +71,7 @@ def main() -> None:
         print(f"Neo4j retrieval-only evaluation failed: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc
 
-    output_prefix = args.version.lower()
+    output_prefix = ACTIVE_VERSION.lower()
     out_dir = Path(args.out_dir)
     summary_path = (
         Path(args.summary_out)
