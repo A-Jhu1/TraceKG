@@ -18,15 +18,15 @@ class ClaimREPromptTests(unittest.TestCase):
         self.assertIn("Do not convert every normalized entity into claim_entity_mentions", prompt)
         self.assertIn("Final self-check before returning JSON", prompt)
 
-    def test_prompt_contains_version_agnostic_schema_guards(self):
+    def test_prompt_contains_kdigo2025_schema_guards(self):
         prompt = build_claim_re_prompt(
-            claim_id="KDIGO2021_PP_1.2.1",
+            claim_id="KDIGO2025_PP_1.2.1",
             claim_text="Patients with IgAN should receive RAS blockade.",
             mentions=[],
             numeric_constraints=[],
         )
 
-        self.assertIn("version-agnostic", prompt)
+        self.assertIn("fixed to KDIGO2025 claims", prompt)
         self.assertIn("Do not hardcode source_year", prompt)
         self.assertIn('Never output condition_role="time_window"', prompt)
         self.assertIn('Never output condition_role="exception"', prompt)
@@ -36,11 +36,11 @@ class ClaimREPromptTests(unittest.TestCase):
 
     def test_prompt_allows_context_inferred_disease_heads_only(self):
         prompt = build_claim_re_prompt(
-            claim_id="KDIGO2012_REC_10.2.1",
+            claim_id="KDIGO2025_REC_10.2.1",
             claim_text="We recommend long-term ACE-I or ARB treatment when proteinuria is >1 g/d.",
             mentions=[
                 {
-                    "mention_id": "M_KDIGO2012_REC_10.2.1_001",
+                    "mention_id": "M_KDIGO2025_REC_10.2.1_001",
                     "mention_text": "IgAN",
                     "entity_id": "UMLS:C0017661",
                     "canonical_name": "IgA nephropathy",

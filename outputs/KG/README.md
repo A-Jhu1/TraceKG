@@ -12,7 +12,7 @@ kg_edges.jsonl
 kg_quality_report.jsonl
 ```
 
-当前快照基线规模为 33 个 Claim、139 个 Entity、147 个 Assertion、137 个 Condition、83 个 ConditionGroup、889 条边和 32 条质量报告记录。实际复现时应以文件行数、质量报告和测试结果共同校验，不应只依赖本文数字。
+当前快照基线规模为 33 个 Claim、147 个 Entity、139 个 Assertion、137 个 Condition、83 个 ConditionGroup、889 条边和 32 条质量报告记录。实际复现时应以文件行数、质量报告和测试结果共同校验，不应只依赖本文数字。
 
 ```powershell
 python scripts\materialize_kg.py

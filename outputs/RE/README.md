@@ -15,7 +15,9 @@ re_quality_report.jsonl
 
 抽取分为两阶段：第一阶段生成 Assertion 骨架与语义边；第二阶段生成条件、条件组及其明确的 Assertion 作用域。
 
-权威条件作用域是 `condition_groups.applies_to_assertion_ids`。`claim_condition_group_links.jsonl` 仅用于导航和审计，不能推断某个条件适用于同一 Claim 的全部 Assertion。
+Condition scope is assertion-scoped（条件作用域位于 Assertion 层）。权威条件作用域是 `condition_groups.applies_to_assertion_ids`。
+
+`claim_condition_group_links.jsonl is not the authoritative condition scope source`：该文件仅用于导航和审计，不能推断某个条件适用于同一 Claim 的全部 Assertion。
 
 ```text
 Claim --HAS_ASSERTION--> ClaimAssertion
