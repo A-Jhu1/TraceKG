@@ -14,11 +14,11 @@ build/
 outputs/extracted_images/*
 outputs/results/*
 outputs/figure_table_review/*
-outputs/kg/*
+outputs/KG/*
 outputs/RAG/
 !outputs/extracted_images/.gitkeep
 !outputs/results/.gitkeep
-!outputs/kg/.gitkeep
+!outputs/KG/.gitkeep
 .vscode/
 .idea/
 .pytest_cache/

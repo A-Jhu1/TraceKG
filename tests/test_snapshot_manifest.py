@@ -107,3 +107,29 @@ def test_historical_snapshot_manifest_is_reproducible(relative_manifest: str):
 
     assert manifest["schema_version"] == 1
     assert verify_manifest(manifest_path, repository_root=REPOSITORY_ROOT) == []
+
+
+def test_active_output_tree_contains_only_kdigo2025_version_directories():
+    for parent in ("Docling", "NER", "NER_review", "RE", "KG"):
+        version_directories = {
+            path.name
+            for path in (REPOSITORY_ROOT / "outputs" / parent).iterdir()
+            if path.is_dir() and path.name.startswith("KDIGO")
+        }
+        assert version_directories <= {"KDIGO2025"}
+
+
+def test_historical_snapshots_have_independent_pipeline_artifacts():
+    for version in ("KDIGO2012", "KDIGO2021"):
+        root = REPOSITORY_ROOT / "historical" / version
+        for required in (
+            "inputs",
+            "artifacts/Docling",
+            "artifacts/NER",
+            "artifacts/NER_review",
+            "artifacts/RE",
+            "artifacts/KG",
+            "prompts",
+            "reports",
+        ):
+            assert (root / required).exists(), f"missing {root / required}"

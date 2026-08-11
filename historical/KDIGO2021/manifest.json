@@ -1,29 +1,152 @@
 {
-  "schema_version": 1,
-  "snapshot": "KDIGO2021",
-  "source_year": 2021,
-  "source_guideline": "KDIGO 2021 Glomerular Diseases Guideline",
-  "status": "historical_independent_snapshot",
-  "files": [
-    {
-      "path": "historical/KDIGO2021/prompts/ner_csv_local_normalization_prompt.txt",
-      "sha256": "6294589D1D9845877176B0AAE69C6D870E8726733CF9D245048AD00DD1AF062F"
-    },
-    {
-      "path": "historical/KDIGO2021/prompts/re_assertion_extraction_prompt.txt",
-      "sha256": "E434843D5448F9A351EFF4C350C5235330F0BA9E09920ABCB0D97E76E5DA3B87"
-    },
-    {
-      "path": "historical/KDIGO2021/prompts/re_condition_scope_extraction_prompt.txt",
-      "sha256": "154C114432C62C849D186B574FCA90940D1A349E700D304AC2C6B44F4C282A7C"
-    }
-  ],
-  "reproduction": {
-    "policy": "Run only with explicit historical input and output directories; never write into the active KDIGO2025 pipeline.",
-    "commands": [
-      "python scripts/build_ner.py --help",
-      "python scripts/build_re_llm.py --help",
-      "python scripts/materialize_kg.py --help"
-    ]
-  }
+    "schema_version":  1,
+    "snapshot":  "KDIGO2021",
+    "source_year":  2021,
+    "source_guideline":  "KDIGO 2021 Glomerular Diseases Guideline",
+    "status":  "historical_independent_snapshot",
+    "baseline_commit":  "e8ff109655f2a1348465524b1324709c9d6f5c67",
+    "files":  [
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/Docling/document_text_correction_plan.jsonl",
+                      "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+                      "rows":  0
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/Docling/document_text_quality_audit.jsonl",
+                      "sha256":  "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+                      "rows":  0
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/Docling/document_text_quality_report.json",
+                      "sha256":  "A48469B77E7D3E3B494EC039769359A6397CA7CDF1CA1C2CD6DA756A5CEDD284"
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/Docling/KDIGO-Glomerular-Diseases-Guideline-2021-English_120-132_docling.md",
+                      "sha256":  "BFCF3CF1C110F9AB2F9A35A459239A9A548EF291463321FFB5A6BAFF485D13E2"
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/KG/kg_assertions.jsonl",
+                      "sha256":  "02974B917E193B80ED3E0D12F660C7D62D76E85355C22F734182769E404680E7",
+                      "rows":  83
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/KG/kg_claims.jsonl",
+                      "sha256":  "6822300619E0A63284963BF0AFD5A8BEA01C8D2A691F5CEBDA8809AD32148B7A",
+                      "rows":  25
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/KG/kg_condition_groups.jsonl",
+                      "sha256":  "EF88AA44214357BE14C278743BD501BFF24DEB49BB031E1DEC8EDF5E86D8BF6D",
+                      "rows":  48
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/KG/kg_conditions.jsonl",
+                      "sha256":  "150A9471A928ACE8D8684E4165B8EBE622BDC71F1D782E2EE4AA4C3C61EA9296",
+                      "rows":  89
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/KG/kg_edges.jsonl",
+                      "sha256":  "25F29CC3CFB5999282924D6F3F5501A293C1BDF17CE4E168FA6936B1BB9866D9",
+                      "rows":  512
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/KG/kg_entities.jsonl",
+                      "sha256":  "6A50C12A2C5F3FC2D51F8E6E04755B188418F4C56B6CCE070111C1D9D9D5DFEB",
+                      "rows":  111
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/KG/kg_quality_report.jsonl",
+                      "sha256":  "2DE46A2846C2FEC6BA0DE3AF58294E3D15CE3A3C6C9E0AD04442B2331A06364C",
+                      "rows":  26
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/NER/claims.jsonl",
+                      "sha256":  "84BFF2B715E207B012B2D2F9A3085CBF3D5B215B319F2008516D3820E2E98E4B",
+                      "rows":  25
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/NER/mention_entity_map.jsonl",
+                      "sha256":  "7C2D0B7BF88E5871490874CF8AB34B6BEDDAF18563A39A2B9F18F1067FE6B56B",
+                      "rows":  291
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/NER_review/.gitkeep",
+                      "sha256":  "01BA4719C80B6FE911B091A7C05124B64EEECE964E09C058EF8F9805DACA546B"
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/RE/claim_condition_group_links.jsonl",
+                      "sha256":  "F59E67498D1A984414D6F55BF71CFAEE0F68B8B403DE392C0E576BACC9D14B1B",
+                      "rows":  48
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/RE/claim_entity_mentions.jsonl",
+                      "sha256":  "E4590AB78ACEF0B809C1F50263B414F0B730C08BC6FC26DEF4FB1B99A7A74538",
+                      "rows":  291
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/RE/condition_group_edges.jsonl",
+                      "sha256":  "DE896A6F655CEB21D708F93B50F62EE06F3847D59DE3D3D7BBF316B4810EF11B",
+                      "rows":  92
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/RE/condition_groups.jsonl",
+                      "sha256":  "FC28CFE19AFB9AE4E6E5ACC660BD3E3404EFD98D96EDAA17711BF32CA8546B58",
+                      "rows":  48
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/RE/conditions.jsonl",
+                      "sha256":  "471B2B3383F59B646E0B9AC74ECFD516E3162071FD861B0C3BC961D8D197934B",
+                      "rows":  89
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/RE/re_quality_report.jsonl",
+                      "sha256":  "F8B920F9EB46689BAF092CE35DDCDC1B2EC8081757CA45A4B8C9F2996D698AA4",
+                      "rows":  13
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/artifacts/RE/semantic_edges.jsonl",
+                      "sha256":  "76D50EE14AD80D3A2564DA1DE792852662603D6231BE68D9CD8059926C3EB570",
+                      "rows":  83
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/inputs/KDIGO-Glomerular-Diseases-Guideline-2021-English_120-132_docling_mineru_corrected_result.json",
+                      "sha256":  "F53B6AA3F9F9DE17D7FC15A35B03A904B16CB8D66371B8A58A4B645BDB551DFF"
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/inputs/KDIGO-Glomerular-Diseases-Guideline-2021-English_120-132_improved_llm_result.json",
+                      "sha256":  "F53B6AA3F9F9DE17D7FC15A35B03A904B16CB8D66371B8A58A4B645BDB551DFF"
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/prompts/ner_csv_local_normalization_prompt.txt",
+                      "sha256":  "6294589D1D9845877176B0AAE69C6D870E8726733CF9D245048AD00DD1AF062F"
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/prompts/re_assertion_extraction_prompt.txt",
+                      "sha256":  "E434843D5448F9A351EFF4C350C5235330F0BA9E09920ABCB0D97E76E5DA3B87"
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/prompts/re_condition_scope_extraction_prompt.txt",
+                      "sha256":  "154C114432C62C849D186B574FCA90940D1A349E700D304AC2C6B44F4C282A7C"
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/reports/KDIGO2021_docling_mineru_corrected_report.html",
+                      "sha256":  "334E81F7231C278042AD1EA601857DE22D4655A7A468C0F171F6B70B2CFF1371"
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/reports/KDIGO-Glomerular-Diseases-Guideline-2021-English_120-132_improved_llm_report.html",
+                      "sha256":  "845FE7482220EC2CA24EFFC0F3D665B54D0BA28A4FE9FD3BC7DC2C476F3A501F"
+                  },
+                  {
+                      "path":  "historical/KDIGO2021/reports/KDIGO-Glomerular-Diseases-Guideline-2021-English_120-132_with_entities_re.html",
+                      "sha256":  "F4060355E22F9CD651D60DA6E3A6B17835D24E7B5833841E3F8A161B557EAA0C"
+                  }
+              ],
+    "reproduction":  {
+                         "policy":  "Run only with explicit historical input and output directories; never write into the active KDIGO2025 pipeline.",
+                         "commands":  [
+                                          "python scripts/build_ner.py historical/KDIGO2021/inputs/KDIGO-Glomerular-Diseases-Guideline-2021-English_120-132_docling_mineru_corrected_result.json --version KDIGO2021 --output-dir historical/KDIGO2021/artifacts/NER --review-dir historical/KDIGO2021/artifacts/NER_review",
+                                          "python scripts/build_re_llm.py --version KDIGO2021 --ner-dir historical/KDIGO2021/artifacts/NER --output-dir historical/KDIGO2021/artifacts/RE",
+                                          "python scripts/materialize_kg.py --version KDIGO2021 --ner-dir historical/KDIGO2021/artifacts/NER --re-dir historical/KDIGO2021/artifacts/RE --output-dir historical/KDIGO2021/artifacts/KG"
+                                      ]
+                     }
 }

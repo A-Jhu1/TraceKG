@@ -1,0 +1,280 @@
+[
+  {
+    "chapter_id": "10.1",
+    "chapter_title": "Initial evaluation including assessment of risk of",
+    "background": "IgAN is diagnosed by kidney biopsy and is defined as dominant or codominant staining with IgA in glomeruli by immunohistology. LN should be excluded. The intensity of IgA staining should be more than trace. The distribution of IgA staining should include presence in the mesangium, with or without capillary loop staining. IgG and IgM may be present, but not in greater intensity than IgA, except that IgM may be prominent in sclerotic areas. C3 may be present. The presence of C1q staining in more than trace intensity should prompt consideration of LN. IgAN is the most common primary GN in the world. The prevalence rate varies across different geographical regions. Typically, it is 30–35% of all primary glomerular diseases in Asia, but can be up to 45%. In Europe, this is about 30–40%. Recently in the USA, IgAN was also reported to be the most common primary glomerulopathy in young adult Caucasians. Secondary IgAN is uncommon. Cirrhosis, celiac disease, and HIV infection are all associated with a high frequency of glomerular IgA deposition. IgAN has been infrequently associated with a variety of other diseases, including dermatitis herpetiformis, seronegative arthritis (particularly ankylosing spondylitis), small-cell carcinoma, lymphoma (Hodgkin lymphoma and T-cell lymphomas, including mycosis fungoides), disseminated tuberculosis, bronchiolitis obliterans, and inflammatory bowel disease (Crohn’s disease and ulcerative colitis). These are usually clinically evident at the time of biopsy. Investigations can include viral serologies (HIV, HBV, and HCV), liver function tests, and electrophoreses of serum immunoglobulins. IgAN has a wide spectrum of clinical presentations, varying from isolated hematuria to rapidly progressive GN. Thorough risk assessment is essential to determine management and ensure that the risks of therapy are balanced by the selection of patients at highest risk of progression. Definitive outcomes in IgAN are kidney survival and the rate of kidney function decline. Determinants of mortality in IgAN have not been addressed in previous studies, although it is reasonable to assume that CKD increases cardiovascular morbidity and mortality in these patients, as in others with CKD.",
+    "section_rationale": "",
+    "rationale_bullets": [
+      "There is moderate-quality evidence to suggest that accelerated decline in kidney function is associated with proteinuria ≥1 g/d in a dose-dependent fashion and independently of other risk factors.",
+      "There is moderate-quality evidence to suggest a favourable outcome when time-averaged proteinuria is reduced to <1 g/d. Whether long-term outcome differs in adult patients with a proteinuria between 0.5 and 1.0 g/d compared to <0.5 g/d remains uncertain. In children, expert opinion suggests a goal of proteinuria <0.5 g/d per 1.73 m².",
+      "There is moderate-quality evidence to recommend strict blood pressure control, as it is associated with better kidney survival in chronic proteinuric nephropathies, including IgAN.",
+      "There is low-quality evidence to suggest GFR at presentation is associated with the risk of ESRD. However, studies that have assessed the rate of change of kidney function have questioned its association with initial GFR. Proteinuria, blood pressure, and kidney biopsy findings at presentation have been associated with both risk of ESRD and doubling of SCr.",
+      "There is low-quality evidence to suggest kidney biopsy findings associated with a worse prognosis are the presence and severity of mesangial and endocapillary proliferation, extensive crescents, focal and segmental as well as global glomerulosclerosis, tubular atrophy, and interstitial fibrosis. However, no single approach to the objective evaluation of biopsy findings has yet been validated or evaluated prospectively.",
+      "There is moderate-quality evidence to suggest that IgAN that presents with hematuria and minimal proteinuria is a progressive disease, and that life-long follow-up with regular monitoring of blood pressure and proteinuria is recommended."
+    ],
+    "practice_points": [],
+    "recommendations": [
+      {
+        "id": "10.1.1",
+        "content": "Assess all patients with biopsy-proven IgAN for secondary causes of IgAN.",
+        "grade": "(Not Graded)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "10.1.2",
+        "content": "Assess the risk of progression in all cases by evaluation of proteinuria, blood pressure, and eGFR at the time of diagnosis and during follow-up.",
+        "grade": "(Not Graded)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "10.1.3",
+        "content": "Pathological features may be used to assess prognosis.",
+        "grade": "(Not Graded)",
+        "source": "numbered_recommendation_fallback"
+      }
+    ]
+  },
+  {
+    "chapter_id": "10.2",
+    "chapter_title": "Antiproteinuric and antihypertensive therapy",
+    "background": "",
+    "section_rationale": "Many of the trials using ACE-I/ARBs in IgAN recruited patients with proteinuria ≥1 g/d while some recruited patients with proteinuria ≥0.5 g/d. In registry data, the rate of decline of function increased with the amount of proteinuria; those with sustained proteinuria ≥3 g/d lost kidney function 25-fold faster than those with proteinuria <1 g/d. Patients who presented with ≥3 g/d who achieved proteinuria <1 g/d had a similar course to patients who had <1 g/d throughout, and fared far better than patients who never achieved this level. There is, as yet, no evidence in IgAN that reducing proteinuria below 1 g/d in adults gives additional benefit. Several RCTs have shown that ACE-I and ARBs can reduce proteinuria and improve kidney function (assessed by reduction of the slope of GFR deterioration; Online Suppl Table 44). However, there is, as yet, no definitive study either ACE-I or ARBs in reducing the incidence of ESRD. There are no data to suggest preference of ACE-I over ARBs, or vice versa, except in terms of a lesser side-effect profile with ARBs compared to ACE-I. One stuARBs induced a 73% greater reduction of proteinuria than monotherapy (ACE-I 38% and ARB 30%, respectively). A small stusome benefits with a combination of ACE-I and ARB. However, more studies are needed to determine whether the definite benefit of combination therapy is effective, leading to a better kidney outcome.",
+    "rationale_bullets": [],
+    "practice_points": [],
+    "recommendations": [
+      {
+        "id": "10.2.1",
+        "content": "We recommend long-term ACE-I or ARB treatment when proteinuria is >1 g/d, with up-titration of the drug depending on blood pressure.",
+        "grade": "(1B)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "10.2.2",
+        "content": "We suggest ACE-I or ARB treatment if proteinuria is between 0.5 to 1 g/d (in children, between 0.5 to 1 g/d per 1.73 m²).",
+        "grade": "(2D)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "10.2.3",
+        "content": "We suggest the ACE-I or ARB be titrated upwards as far as tolerated to achieve proteinuria <1 g/d.",
+        "grade": "(2C)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "10.2.4",
+        "content": "In IgAN, use blood pressure treatment goals of <130/80 mm Hg in patients with proteinuria <1 g/d, and <125/75 mm Hg when initial proteinuria is >1 g/d (see Chapter 2).",
+        "grade": "(Not Graded)",
+        "source": "numbered_recommendation_fallback"
+      }
+    ]
+  },
+  {
+    "chapter_id": "10.3",
+    "chapter_title": "Corticosteroids",
+    "background": "",
+    "section_rationale": "",
+    "rationale_bullets": [
+      "There is low-quality evidence that corticosteroids provide an additional benefit to optimized supportive care (Online Suppl Table 47).",
+      "A 6-month corticosteroid regimen can follow either of two regimens, which have been used in published trials (see Table 26).",
+      "There is no evidence to suggest the use of corticosteroids in patients with GFR < ml/min.",
+      "The available studies do not allow recommendations for preferred dosage regimens. The studies did not report serious side-effects. However, there are other studies with similar regimens in non-IgAN patients that suggest more side-effects with high-dose pulse corticosteroids, including hypothalamic-pituitary-adrenal axis suppression and acute myopathies."
+    ],
+    "practice_points": [],
+    "recommendations": [
+      {
+        "id": "10.3.1",
+        "content": "We suggest that patients with persistent proteinuria ≥1 g/d, despite 3–6 months of optimized supportive care (including ACE-I or ARBs and blood pressure control), and GFR >50 ml/min per 1.73 m², receive a 6-month course of corticosteroid therapy.",
+        "grade": "(2C)",
+        "source": "numbered_recommendation_fallback"
+      }
+    ]
+  },
+  {
+    "chapter_id": "10.4",
+    "chapter_title": "Immunosuppressive",
+    "background": "",
+    "section_rationale": "",
+    "rationale_bullets": [
+      "There is very low–quality evidence from a single RCT in high-risk adults to use a combination of prednisolone (40 mg/d reduced to 10 mg/d by 2 years) and cyclophosphamide (1.5 mg/kg/d) for 3 months, followed by azathioprine (1.5 mg/kg/d) for a minimum of 2 years. This stuin a highly selected group of patients.",
+      "There is insufficient evidence that immunosuppressive agents other than steroids used as first-line therapy offer an advantage or equivalence compared to steroids.",
+      "The risk-benefit assessment is strongly impacted by the potential for severe adverse effects of these drugs."
+    ],
+    "practice_points": [],
+    "recommendations": [
+      {
+        "id": "10.4.1",
+        "content": "We suggest not treating with corticosteroids combined with cyclophosphamide or azathioprine in IgAN patients (unless there is crescentic IgAN with rapidly deteriorating kidney function; see Recommendation 10.6.3).",
+        "grade": "(2D)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "10.4.2",
+        "content": "We suggest not using immunosuppressive therapy in patients with GFR < ml/min per 1.73 m² unless there is crescentic IgAN with rapidly deteriorating kidney function (see Section 10.6).",
+        "grade": "(2C)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "10.4.3",
+        "content": "We suggest not using MMF in IgAN.",
+        "grade": "(2C)",
+        "source": "numbered_recommendation_fallback"
+      }
+    ]
+  },
+  {
+    "chapter_id": "10.5",
+    "chapter_title": "Other treatments",
+    "background": "Fish oil supplements have shown a number of beneficial cardiovascular effects, including systolic blood pressure and triglyceride lowering, reduced resting heart rate, improvement in several markers of endothelial damage, and reduction in the risk of sudden cardiac death in patients with established coronary heart disease. Several RCTs have evaluated the effect of fish oil in IgAN.",
+    "section_rationale": "",
+    "rationale_bullets": [
+      "There is mostly low-quality evidence that suggests using fish oil supplements in patients with IgAN, but the RCTs evaluating this therapy have reported conflicting results. However, given the very low risk profile and the potentially beneficial cardiovascular effects, fish oil can be considered a very safe treatment.",
+      "There is low-quality evidence to recommend not using antiplatelet therapy in IgAN. A meta-analysis based on seven studies, most of them performed in Japan, concluded that antiplatelet therapy resulted in reduced proteinuria and protected kidney function in patients with moderate to severe IgAN. However, there were significant limitations of the evidence in this metaanalysis, due to suboptimal quality of individual controlled trials. Importantly, the effect of antiplatelet agents alone could not be discerned because patients received other concomitant therapies. Thus, in three studies, both treatment and control groups received other agents, including cytotoxics, steroids, antihypertensive agents, and anticoagulants. In three other studies, the intervention group received warfarin (two studies) and aspirin (one study) in addition to the antiplatelet agent (dipyridamole). Dipyridamole was the most commonly used antiplatelet agent (five studies) followed by trimetazidine and Dilazep (one stu",
+      "There is low-quality evidence to suggest not using tonsillectomy as treatment for IgAN. No RCT has been performed of tonsillectomy for IgAN."
+    ],
+    "practice_points": [],
+    "recommendations": [
+      {
+        "id": "10.5.1.1",
+        "content": "We suggest using fish oil in the treatment of IgAN with persistent proteinuria ≥1 g/d, despite 3–6 months of optimized supportive care (including ACE-I or ARBs and blood pressure control).",
+        "grade": "(2D)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "10.5.2.1",
+        "content": "We suggest not using antiplatelet agents to treat IgAN.",
+        "grade": "(2C)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "10.5.3.1",
+        "content": "We suggest that tonsillectomy not be performed for IgAN.",
+        "grade": "(2C)",
+        "source": "numbered_recommendation_fallback"
+      }
+    ]
+  },
+  {
+    "chapter_id": "10.6",
+    "chapter_title": "Atypical forms of IgAN",
+    "background": "Patients with IgAN can present with proteinuria within the nephrotic range (43.5 g/d), and it portends a poor prognosis if this high-grade proteinuria persists during follow-up. However, the typical accompanying findings of complete nephrotic syndrome (edema, hypoalbuminemia, hyperlipidemia) are uncommon. Rarely, some patients with nephrotic syndrome have been identified in whom kidney biopsy shows minimal glomerular changes by light microscopy, diffuse podocyte foot process effacement on electron microscopy, and predominant mesangial deposits of IgA on immunofluorescence. A coincidence of two different glomerular diseases (minimal-change nephrotic syndrome and IgAN) has been proposed as the most likely explanation for such cases.",
+    "section_rationale": "",
+    "rationale_bullets": [
+      "There is low-quality evidence to recommend that patients with nephrotic syndrome and coincidental histological findings of MCD and IgAN should be treated like patients with MCD.",
+      "ATN and intratubular erythrocyte casts are the most common pathological findings in kidney biopsies during AKI accompanying macroscopic hematuria episodes in IgAN.",
+      "Kidney function usually, but not always, recovers completely after the disappearance of macroscopic hematuria.",
+      "There is no RCT of treatment in crescentic IgAN. The three largest observational studies all concluded that immunosuppression is potentially useful. In a stu patients with diffuse crescentic IgAN treated with immunosuppression, 67% of patients maintained sufficient kidney function to avoid renal replacement therapy, four had SCr <1.4 mg/dl (o mmol/l), and only five were dialysisdependent. In another study, although an improved outcome was seen in those receiving immunosuppression, the conclusions were cautious, as the treated and untreated groups were not comparable. The third stupositive effects of immunosupression. This stui.v. methylprednisolone 15 mg/kg/d for 3 days and monthly i.v. cyclophosphamide 0.5 g/m² for months. Twelve treated patients were compared to 12 historical controls. After 36 months, the rate of ESRD in the treated group was lower (one out of 12) than in the historical controls (five out of 12)."
+    ],
+    "practice_points": [],
+    "recommendations": [
+      {
+        "id": "10.6.1.1",
+        "content": "We recommend treatment as for MCD (see Chapter 5) in nephrotic patients showing pathological findings of MCD with mesangial IgA deposits on kidney biopsy.",
+        "grade": "(2B)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "10.6.2.1",
+        "content": "Perform a repeat kidney biopsy in IgAN patients with AKI associated with macroscopic hematuria if, after 5 days from the onset of kidney function worsening, there is no improvement.",
+        "grade": "(Not Graded)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "10.6.2.2",
+        "content": "We suggest general supportive care for AKI in IgAN, with a kidney biopsy performed during an episode of macroscopic hematuria showing only ATN and intratubular erythrocyte casts.",
+        "grade": "(2C)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "10.6.3.1",
+        "content": "Define crescentic IgAN as IgAN with crescents in more than 50% of glomeruli in the renal biopsy with rapidly progressive renal deterioration.",
+        "grade": "(Not Graded)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "10.6.3.2",
+        "content": "We suggest the use of steroids and cyclophosphamide in patients with IgAN and rapidly progressive crescentic IgAN, analogous to the treatment of ANCA vasculitis (see Chapter 13).",
+        "grade": "(2D)",
+        "source": "numbered_recommendation_fallback"
+      }
+    ]
+  },
+  {
+    "chapter_id": "11.1",
+    "chapter_title": "Treatment of HSP nephritis in children",
+    "background": "",
+    "section_rationale": "",
+    "rationale_bullets": [],
+    "practice_points": [],
+    "recommendations": [
+      {
+        "id": "11.1.1",
+        "content": "We suggest that children with HSP nephritis and persistent proteinuria, 40.5-1g/d per 1.73m2, are treated with ACE-I or ARBs.",
+        "grade": "(2D)",
+        "source": "numbered_recommendation_fallback"
+      },
+      {
+        "id": "11.1.2",
+        "content": "We suggest that children with persistent proteinuria, 41 g/d per 1.73 m², after a trial of ACE-I or ARBs, and GFR >50 ml/min per 1.73 m², be treated the same as for IgAN with a 6-month course of corticosteroid therapy (see Chapter 10).",
+        "grade": "(2D)",
+        "source": "numbered_recommendation_fallback"
+      }
+    ]
+  },
+  {
+    "chapter_id": "11.2",
+    "chapter_title": "Treatment of crescentic HSP nephritis in children",
+    "background": "HSP is an acute small-vessel vasculitis, characterized clinically by a nonthrombocytopenic purpuric rash, nondeforming arthritis, gastrointestinal involvement, and nephritis. The incidence of HSP is about 10 cases per 100,000 per year. It affects all ages, but 90% of cases are found in those less than 10 years of age, with the median age at presentation being 6 years. Kidney involvement occurs in 30-50% patients. Microscopic hematuria is the most common finding. In a systematic review of 12 studies of 1133 unselected children with HSP, abnormal urinalysis occurred in 34% with the majority (79%) having isolated hematuria with or without proteinuria. Only 21% of those with kidney involvement (or 7.2% of all cases) developed a nephritic and/or nephrotic syndrome. Ninety percent of children had developed kidney involvement by 8 weeks after acute presentation, while 97% developed kidney involvement by 6 months. Recurrence of rash and other symptoms occur in one-third of patients. Nephritis is associated with older age at presentation, persistent rash, and recurrence of HSP, while proteinuria >20 mg/m²/h was associated with recurrence and severe abdominal pain. Only 1-3% of patients progress to ESRD. Long-term prognosis correlates with kidney presentation at onset. Compared to 1.6% of children with isolated hematuria with/without proteinuria, 19.5% of & 2012 KDIGO children with nephritic or nephrotic syndromes at initial presentation have nephrotic-range proteinuria, hypertension, and/or reduced GFR at long-term follow up. Among 78 patients managed in specialized pediatric kidney units, 44% of those with a nephritic or nephrotic presentation had hypertension and/or impaired kidney function at a mean follow-up of 23.4 years, while 82% of those presenting with hematuria with or without proteinuria had normal urinalysis, kidney function, and blood pressure. A recent study of 103 children found that, at final follow up, GFR correlated with GFR and proteinuria at onset and 1 year, with ISKDC pathology grade and interstitial fibrosis. Multivariate analysis identified that proteinuria at 1 year and ISKDC grade were most useful in identifying patients with a poor prognosis. However, one long-term stuon first kidney biopsy did not correlate with the risk of a poor outcome (hypertension, persistent proteinuria, ESRD).",
+    "section_rationale": "",
+    "rationale_bullets": [
+      "There is no evidence for the use of RAS blockade in HSP nephritis in children, but an RCT in children and young adults with IgAN demonstrated the benefit of this therapy in reducing proteinuria and maintaining GFR.",
+      "There is no evidence for the use of oral corticosteroids in HSP nephritis, but data from RCTs in adults with IgAN have demonstrated a benefit in reducing proteinuria and maintaining GFR.",
+      "There is very low–quality evidence for the benefit of highdose corticosteroids and immunosuppressive agents in HSP nephritis with deteriorating kidney function."
+    ],
+    "practice_points": [],
+    "recommendations": [
+      {
+        "id": "11.2.1",
+        "content": "We suggest that children with crescentic HSP with nephrotic syndrome and/or deteriorating kidney function are treated the same as for crescentic IgAN (see Recommendation 10.6.3).",
+        "grade": "(2D)",
+        "source": "numbered_recommendation_fallback"
+      }
+    ]
+  },
+  {
+    "chapter_id": "11.3",
+    "chapter_title": "Prevention of HSP nephritis in children",
+    "background": "At first presentation with HSP, nephritis may be clinically mild or even absent. Therefore, treatment strategies at the time of presentation have been developed with the goal of preventing nephritis, or reducing the risk of severe persistent nephritis.",
+    "section_rationale": "",
+    "rationale_bullets": [
+      "There is moderate-quality evidence to recommend that corticosteroids not be given at presentation of HSP, since they do not appear to influence the development of persistent kidney involvement. meta-analysis removed heterogeneity without altering the findings. Two RCTs found no significant difference in the risk of severe nephritis (nephrotic-range proteinuria, hypertension with/without reduced kidney function) between children treated with prednisone or placebo at presentation, though the number of events was small, resulting in imprecision (261 children; RR 1.92; 95% CI 0.57-6.50). There are no data on prevention strategies for HSP nephritis in adults."
+    ],
+    "practice_points": [],
+    "recommendations": [
+      {
+        "id": "11.3.1",
+        "content": "We recommend not using corticosteroids to prevent HSP nephritis.",
+        "grade": "(1B)",
+        "source": "numbered_recommendation_fallback"
+      }
+    ]
+  },
+  {
+    "chapter_id": "11.4",
+    "chapter_title": "HSP nephritis in adults",
+    "background": "",
+    "section_rationale": "",
+    "rationale_bullets": [
+      "An RCT comparing a 6- to 12-month course of corticosteroids to shorter-duration corticosteroids (28 days) should be performed in children with moderately severe HSP nephritis (acute nephritic syndrome or nephrotic syndrome with normal kidney function and <50% crescents or sclerosing lesions on biopsy).",
+      "RCTs are required to determine whether immunosuppressive agents (cyclosporine, azathioprine, MMF) and corticosteroids are effective in treating children with severe HSP nephritis (acute nephritic syndrome, nephrotic syndrome with or without reduced kidney function with 450% crescents or sclerosing lesions on biopsy)."
+    ],
+    "practice_points": [],
+    "recommendations": [
+      {
+        "id": "11.4.1",
+        "content": "We suggest that HSP nephritis in adults be treated the same as in children.",
+        "grade": "(2D)",
+        "source": "numbered_recommendation_fallback"
+      }
+    ]
+  }
+]

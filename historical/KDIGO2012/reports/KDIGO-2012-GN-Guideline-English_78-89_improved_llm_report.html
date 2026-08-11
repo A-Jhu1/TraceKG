@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KDIGO Guideline Extraction Report</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>/* ---------- reset & base ---------- */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+    font-family: 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: #0f1117;
+    color: #e0e0e0;
+    line-height: 1.75;
+    padding: 0;
+}
+
+/* ---------- header ---------- */
+.report-header {
+    position: relative;
+    background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+    padding: 50px 40px 40px;
+    overflow: hidden;
+}
+.report-header::before {
+    content: '';
+    position: absolute; top: -50%; left: -50%;
+    width: 200%; height: 200%;
+    background: radial-gradient(circle at 30% 40%, rgba(99,102,241,.15) 0%, transparent 60%),
+                radial-gradient(circle at 70% 80%, rgba(168,85,247,.12) 0%, transparent 50%);
+    animation: headerPulse 8s ease-in-out infinite alternate;
+}
+@keyframes headerPulse {
+    0%  { transform: translate(0,0)   scale(1);   }
+    100%{ transform: translate(-2%,1%) scale(1.03);}
+}
+.report-header h1 {
+    position: relative;
+    font-size: 32px;
+    font-weight: 700;
+    background: linear-gradient(90deg, #a78bfa, #818cf8, #67e8f9);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 8px;
+    letter-spacing: .5px;
+}
+.report-header .subtitle {
+    position: relative;
+    font-size: 14px;
+    color: rgba(255,255,255,.55);
+    letter-spacing: .3px;
+}
+
+/* ---------- stats ---------- */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    max-width: 1100px;
+    margin: -30px auto 30px;
+    padding: 0 30px;
+    position: relative;
+    z-index: 2;
+}
+.stat-card {
+    background: rgba(30,32,44,.85);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 14px;
+    padding: 22px 20px;
+    text-align: center;
+    transition: transform .25s, box-shadow .25s;
+}
+.stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 8px 30px rgba(99,102,241,.18);
+}
+.stat-number {
+    font-size: 38px;
+    font-weight: 800;
+    background: linear-gradient(135deg, #818cf8, #a78bfa);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    line-height: 1.1;
+}
+.stat-label {
+    margin-top: 6px;
+    font-size: 13px;
+    color: rgba(255,255,255,.5);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+/* ---------- chapters ---------- */
+.content-area {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 30px 60px;
+}
+.chapter {
+    background: rgba(22,24,35,.9);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 16px;
+    margin: 24px 0;
+    overflow: hidden;
+    transition: box-shadow .3s;
+}
+.chapter:hover {
+    box-shadow: 0 4px 30px rgba(99,102,241,.10);
+}
+.chapter-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 24px 28px;
+    cursor: pointer;
+    user-select: none;
+    border-bottom: 1px solid rgba(255,255,255,.04);
+}
+.chapter-header .toggle-icon {
+    font-size: 12px;
+    color: #818cf8;
+    transition: transform .3s;
+    flex-shrink: 0;
+}
+.chapter.collapsed .toggle-icon { transform: rotate(-90deg); }
+.chapter.collapsed .chapter-body { display: none; }
+.chapter-id {
+    font-size: 14px;
+    font-weight: 700;
+    color: #818cf8;
+    background: rgba(99,102,241,.12);
+    padding: 4px 12px;
+    border-radius: 20px;
+    flex-shrink: 0;
+}
+.chapter-title {
+    font-size: 20px;
+    font-weight: 600;
+    color: #f0f0f0;
+}
+.chapter-body { padding: 0 28px 28px; }
+
+/* ---------- sections ---------- */
+.section {
+    margin-top: 24px;
+    animation: fadeInUp .35s ease-out both;
+}
+@keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0);   }
+}
+.section-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    margin-bottom: 12px;
+}
+.section-title.bg  { color: #67e8f9; }
+.section-title.rat { color: #c084fc; }
+.section-title.pp  { color: #34d399; }
+.section-title.rec { color: #fbbf24; }
+.section-title .icon { font-size: 16px; }
+
+.content-block {
+    background: rgba(255,255,255,.03);
+    border-left: 3px solid rgba(255,255,255,.08);
+    padding: 18px 22px;
+    border-radius: 0 10px 10px 0;
+    font-size: 14.5px;
+    color: rgba(255,255,255,.78);
+    line-height: 1.85;
+    margin: 8px 0;
+}
+.content-block.bg  { border-left-color: #67e8f9; }
+.content-block.rat { border-left-color: #c084fc; }
+
+/* ---------- bullet cards ---------- */
+.bullet-card {
+    background: rgba(192,132,252,.06);
+    border-left: 3px solid #c084fc;
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin: 10px 0;
+    font-size: 14px;
+    color: rgba(255,255,255,.80);
+    line-height: 1.75;
+    transition: background .2s;
+}
+.bullet-card:hover { background: rgba(192,132,252,.10); }
+.bullet-card::before {
+    content: '▸';
+    color: #c084fc;
+    font-weight: bold;
+    margin-right: 10px;
+}
+
+/* ---------- recommendations ---------- */
+.rec-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    background: rgba(251,191,36,.04);
+    border: 1px solid rgba(251,191,36,.10);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin: 10px 0;
+    transition: background .2s;
+}
+.rec-card:hover { background: rgba(251,191,36,.08); }
+.rec-id {
+    font-size: 13px;
+    font-weight: 700;
+    color: #fbbf24;
+    white-space: nowrap;
+    padding: 3px 10px;
+    background: rgba(251,191,36,.10);
+    border-radius: 6px;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+.rec-content {
+    font-size: 14.5px;
+    color: rgba(255,255,255,.82);
+    line-height: 1.7;
+}
+.rec-main {
+    flex: 1;
+}
+.rec-support {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(251,191,36,.12);
+}
+.rec-support-block {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(255,255,255,.035);
+    color: rgba(255,255,255,.72);
+    font-size: 13px;
+    line-height: 1.65;
+}
+.rec-support-label {
+    display: block;
+    margin-bottom: 4px;
+    color: #fbbf24;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+.grade-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 10px;
+    border-radius: 20px;
+    margin-left: 8px;
+    vertical-align: middle;
+    white-space: nowrap;
+    letter-spacing: .5px;
+}
+.grade-1A, .grade-1B { background: #065f46; color: #6ee7b7; }
+.grade-1C, .grade-1D { background: #1e3a5f; color: #7dd3fc; }
+.grade-2A, .grade-2B { background: #713f12; color: #fde68a; }
+.grade-2C, .grade-2D { background: #78350f; color: #fdba74; }
+.grade-ng { background: rgba(255,255,255,.06); color: rgba(255,255,255,.45); }
+
+/* ---------- practice-point ---------- */
+.pp-card {
+    background: rgba(52,211,153,.04);
+    border: 1px solid rgba(52,211,153,.10);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin: 10px 0;
+    font-size: 14.5px;
+    color: rgba(255,255,255,.78);
+    line-height: 1.7;
+}
+.pp-title {
+    font-weight: 700;
+    color: rgba(255,255,255,.86);
+    margin-bottom: 8px;
+}
+.pp-bullets {
+    margin-top: 8px;
+}
+.pp-bullet {
+    position: relative;
+    margin: 6px 0;
+    padding-left: 18px;
+}
+.pp-bullet::before {
+    content: "•";
+    position: absolute;
+    left: 0;
+    color: #34d399;
+    font-weight: 800;
+}
+.pp-level-2 { margin-left: 28px; }
+.pp-level-3 { margin-left: 56px; }
+.inline-bullet {
+    color: #34d399;
+    font-weight: 800;
+}
+
+/* ---------- footer ---------- */
+.report-footer {
+    text-align: center;
+    padding: 30px;
+    font-size: 12px;
+    color: rgba(255,255,255,.25);
+    border-top: 1px solid rgba(255,255,255,.04);
+}
+
+/* ---------- scrollbar ---------- */
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: #0f1117; }
+::-webkit-scrollbar-thumb { background: #2a2d3a; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #3a3d4a; }
+</style>
+</head>
+<body>
+
+<!-- ───── header ───── -->
+<div class="report-header">
+    <h1>🔬 KDIGO Guideline — Extraction Report</h1>
+    <p class="subtitle">Chapter-structured extraction ·  Cross-page merging ·  Shared evidence context</p>
+</div>
+
+<!-- ───── stats ───── -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-number">10</div>
+        <div class="stat-label">Chapters</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">24</div>
+        <div class="stat-label">Recommendations</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">5</div>
+        <div class="stat-label">w/ Background</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">9</div>
+        <div class="stat-label">w/ Rationale</div>
+    </div>
+</div>
+
+<!-- ───── chapters ───── -->
+<div class="content-area">
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">10.1</span>
+        <span class="chapter-title">Initial evaluation including assessment of risk of</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title bg"><span class="icon">📋</span> Background</div>
+            <div class="content-block bg">IgAN is diagnosed by kidney biopsy and is defined as dominant or codominant staining with IgA in glomeruli by immunohistology. LN should be excluded. The intensity of IgA staining should be more than trace. The distribution of IgA staining should include presence in the mesangium, with or without capillary loop staining. IgG and IgM may be present, but not in greater intensity than IgA, except that IgM may be prominent in sclerotic areas. C3 may be present. The presence of C1q staining in more than trace intensity should prompt consideration of LN. IgAN is the most common primary GN in the world. The prevalence rate varies across different geographical regions. Typically, it is 30–35% of all primary glomerular diseases in Asia, but can be up to 45%. In Europe, this is about 30–40%. Recently in the USA, IgAN was also reported to be the most common primary glomerulopathy in young adult Caucasians. Secondary IgAN is uncommon. Cirrhosis, celiac disease, and HIV infection are all associated with a high frequency of glomerular IgA deposition. IgAN has been infrequently associated with a variety of other diseases, including dermatitis herpetiformis, seronegative arthritis (particularly ankylosing spondylitis), small-cell carcinoma, lymphoma (Hodgkin lymphoma and T-cell lymphomas, including mycosis fungoides), disseminated tuberculosis, bronchiolitis obliterans, and inflammatory bowel disease (Crohn’s disease and ulcerative colitis). These are usually clinically evident at the time of biopsy. Investigations can include viral serologies (HIV, HBV, and HCV), liver function tests, and electrophoreses of serum immunoglobulins. IgAN has a wide spectrum of clinical presentations, varying from isolated hematuria to rapidly progressive GN. Thorough risk assessment is essential to determine management and ensure that the risks of therapy are balanced by the selection of patients at highest risk of progression. Definitive outcomes in IgAN are kidney survival and the rate of kidney function decline. Determinants of mortality in IgAN have not been addressed in previous studies, although it is reasonable to assume that CKD increases cardiovascular morbidity and mortality in these patients, as in others with CKD.</div>
+        </div>
+        <div class="section">
+            <div class="section-title rat"><span class="icon">🔍</span> Rationale (Key Evidence Points)</div>
+            <div class="bullet-card">There is moderate-quality evidence to suggest that accelerated decline in kidney function is associated with proteinuria ≥1 g/d in a dose-dependent fashion and independently of other risk factors.</div>
+            <div class="bullet-card">There is moderate-quality evidence to suggest a favourable outcome when time-averaged proteinuria is reduced to &lt;1 g/d. Whether long-term outcome differs in adult patients with a proteinuria between 0.5 and 1.0 g/d compared to &lt;0.5 g/d remains uncertain. In children, expert opinion suggests a goal of proteinuria &lt;0.5 g/d per 1.73 m².</div>
+            <div class="bullet-card">There is moderate-quality evidence to recommend strict blood pressure control, as it is associated with better kidney survival in chronic proteinuric nephropathies, including IgAN.</div>
+            <div class="bullet-card">There is low-quality evidence to suggest GFR at presentation is associated with the risk of ESRD. However, studies that have assessed the rate of change of kidney function have questioned its association with initial GFR. Proteinuria, blood pressure, and kidney biopsy findings at presentation have been associated with both risk of ESRD and doubling of SCr.</div>
+            <div class="bullet-card">There is low-quality evidence to suggest kidney biopsy findings associated with a worse prognosis are the presence and severity of mesangial and endocapillary proliferation, extensive crescents, focal and segmental as well as global glomerulosclerosis, tubular atrophy, and interstitial fibrosis. However, no single approach to the objective evaluation of biopsy findings has yet been validated or evaluated prospectively.</div>
+            <div class="bullet-card">There is moderate-quality evidence to suggest that IgAN that presents with hematuria and minimal proteinuria is a progressive disease, and that life-long follow-up with regular monitoring of blood pressure and proteinuria is recommended.</div>
+        </div>
+        <div class="section">
+            <div class="section-title rec"><span class="icon">⭐</span> Recommendations</div>
+            <div class="rec-card">
+                <span class="rec-id">10.1.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">Assess all patients with biopsy-proven IgAN for secondary causes of IgAN. <span class="grade-badge grade-ng">(Not Graded)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">10.1.2</span>
+                <div class="rec-main">
+                    <div class="rec-content">Assess the risk of progression in all cases by evaluation of proteinuria, blood pressure, and eGFR at the time of diagnosis and during follow-up. <span class="grade-badge grade-ng">(Not Graded)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">10.1.3</span>
+                <div class="rec-main">
+                    <div class="rec-content">Pathological features may be used to assess prognosis. <span class="grade-badge grade-ng">(Not Graded)</span></div>
+                    
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">10.2</span>
+        <span class="chapter-title">Antiproteinuric and antihypertensive therapy</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title rat"><span class="icon">🔍</span> Rationale</div>
+            <div class="content-block rat">Many of the trials using ACE-I/ARBs in IgAN recruited patients with proteinuria ≥1 g/d while some recruited patients with proteinuria ≥0.5 g/d. In registry data, the rate of decline of function increased with the amount of proteinuria; those with sustained proteinuria ≥3 g/d lost kidney function 25-fold faster than those with proteinuria &lt;1 g/d. Patients who presented with ≥3 g/d who achieved proteinuria &lt;1 g/d had a similar course to patients who had &lt;1 g/d throughout, and fared far better than patients who never achieved this level. There is, as yet, no evidence in IgAN that reducing proteinuria below 1 g/d in adults gives additional benefit. Several RCTs have shown that ACE-I and ARBs can reduce proteinuria and improve kidney function (assessed by reduction of the slope of GFR deterioration; Online Suppl Table 44). However, there is, as yet, no definitive study either ACE-I or ARBs in reducing the incidence of ESRD. There are no data to suggest preference of ACE-I over ARBs, or vice versa, except in terms of a lesser side-effect profile with ARBs compared to ACE-I. One stuARBs induced a 73% greater reduction of proteinuria than monotherapy (ACE-I 38% and ARB 30%, respectively). A small stusome benefits with a combination of ACE-I and ARB. However, more studies are needed to determine whether the definite benefit of combination therapy is effective, leading to a better kidney outcome.</div>
+        </div>
+        <div class="section">
+            <div class="section-title rec"><span class="icon">⭐</span> Recommendations</div>
+            <div class="rec-card">
+                <span class="rec-id">10.2.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We recommend long-term ACE-I or ARB treatment when proteinuria is &gt;1 g/d, with up-titration of the drug depending on blood pressure. <span class="grade-badge grade-1A">(1B)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">10.2.2</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest ACE-I or ARB treatment if proteinuria is between 0.5 to 1 g/d (in children, between 0.5 to 1 g/d per 1.73 m²). <span class="grade-badge grade-2C">(2D)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">10.2.3</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest the ACE-I or ARB be titrated upwards as far as tolerated to achieve proteinuria &lt;1 g/d. <span class="grade-badge grade-2C">(2C)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">10.2.4</span>
+                <div class="rec-main">
+                    <div class="rec-content">In IgAN, use blood pressure treatment goals of &lt;130/80 mm Hg in patients with proteinuria &lt;1 g/d, and &lt;125/75 mm Hg when initial proteinuria is &gt;1 g/d (see Chapter 2). <span class="grade-badge grade-ng">(Not Graded)</span></div>
+                    
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">10.3</span>
+        <span class="chapter-title">Corticosteroids</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title rat"><span class="icon">🔍</span> Rationale (Key Evidence Points)</div>
+            <div class="bullet-card">There is low-quality evidence that corticosteroids provide an additional benefit to optimized supportive care (Online Suppl Table 47).</div>
+            <div class="bullet-card">A 6-month corticosteroid regimen can follow either of two regimens, which have been used in published trials (see Table 26).</div>
+            <div class="bullet-card">There is no evidence to suggest the use of corticosteroids in patients with GFR &lt; ml/min.</div>
+            <div class="bullet-card">The available studies do not allow recommendations for preferred dosage regimens. The studies did not report serious side-effects. However, there are other studies with similar regimens in non-IgAN patients that suggest more side-effects with high-dose pulse corticosteroids, including hypothalamic-pituitary-adrenal axis suppression and acute myopathies.</div>
+        </div>
+        <div class="section">
+            <div class="section-title rec"><span class="icon">⭐</span> Recommendations</div>
+            <div class="rec-card">
+                <span class="rec-id">10.3.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest that patients with persistent proteinuria ≥1 g/d, despite 3–6 months of optimized supportive care (including ACE-I or ARBs and blood pressure control), and GFR &gt;50 ml/min per 1.73 m², receive a 6-month course of corticosteroid therapy. <span class="grade-badge grade-2C">(2C)</span></div>
+                    
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">10.4</span>
+        <span class="chapter-title">Immunosuppressive</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title rat"><span class="icon">🔍</span> Rationale (Key Evidence Points)</div>
+            <div class="bullet-card">There is very low–quality evidence from a single RCT in high-risk adults to use a combination of prednisolone (40 mg/d reduced to 10 mg/d by 2 years) and cyclophosphamide (1.5 mg/kg/d) for 3 months, followed by azathioprine (1.5 mg/kg/d) for a minimum of 2 years. This stuin a highly selected group of patients.</div>
+            <div class="bullet-card">There is insufficient evidence that immunosuppressive agents other than steroids used as first-line therapy offer an advantage or equivalence compared to steroids.</div>
+            <div class="bullet-card">The risk-benefit assessment is strongly impacted by the potential for severe adverse effects of these drugs.</div>
+        </div>
+        <div class="section">
+            <div class="section-title rec"><span class="icon">⭐</span> Recommendations</div>
+            <div class="rec-card">
+                <span class="rec-id">10.4.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest not treating with corticosteroids combined with cyclophosphamide or azathioprine in IgAN patients (unless there is crescentic IgAN with rapidly deteriorating kidney function; see Recommendation 10.6.3). <span class="grade-badge grade-2C">(2D)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">10.4.2</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest not using immunosuppressive therapy in patients with GFR &lt; ml/min per 1.73 m² unless there is crescentic IgAN with rapidly deteriorating kidney function (see Section 10.6). <span class="grade-badge grade-2C">(2C)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">10.4.3</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest not using MMF in IgAN. <span class="grade-badge grade-2C">(2C)</span></div>
+                    
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">10.5</span>
+        <span class="chapter-title">Other treatments</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title bg"><span class="icon">📋</span> Background</div>
+            <div class="content-block bg">Fish oil supplements have shown a number of beneficial cardiovascular effects, including systolic blood pressure and triglyceride lowering, reduced resting heart rate, improvement in several markers of endothelial damage, and reduction in the risk of sudden cardiac death in patients with established coronary heart disease. Several RCTs have evaluated the effect of fish oil in IgAN.</div>
+        </div>
+        <div class="section">
+            <div class="section-title rat"><span class="icon">🔍</span> Rationale (Key Evidence Points)</div>
+            <div class="bullet-card">There is mostly low-quality evidence that suggests using fish oil supplements in patients with IgAN, but the RCTs evaluating this therapy have reported conflicting results. However, given the very low risk profile and the potentially beneficial cardiovascular effects, fish oil can be considered a very safe treatment.</div>
+            <div class="bullet-card">There is low-quality evidence to recommend not using antiplatelet therapy in IgAN. A meta-analysis based on seven studies, most of them performed in Japan, concluded that antiplatelet therapy resulted in reduced proteinuria and protected kidney function in patients with moderate to severe IgAN. However, there were significant limitations of the evidence in this metaanalysis, due to suboptimal quality of individual controlled trials. Importantly, the effect of antiplatelet agents alone could not be discerned because patients received other concomitant therapies. Thus, in three studies, both treatment and control groups received other agents, including cytotoxics, steroids, antihypertensive agents, and anticoagulants. In three other studies, the intervention group received warfarin (two studies) and aspirin (one study) in addition to the antiplatelet agent (dipyridamole). Dipyridamole was the most commonly used antiplatelet agent (five studies) followed by trimetazidine and Dilazep (one stu</div>
+            <div class="bullet-card">There is low-quality evidence to suggest not using tonsillectomy as treatment for IgAN. No RCT has been performed of tonsillectomy for IgAN.</div>
+        </div>
+        <div class="section">
+            <div class="section-title rec"><span class="icon">⭐</span> Recommendations</div>
+            <div class="rec-card">
+                <span class="rec-id">10.5.1.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest using fish oil in the treatment of IgAN with persistent proteinuria ≥1 g/d, despite 3–6 months of optimized supportive care (including ACE-I or ARBs and blood pressure control). <span class="grade-badge grade-2C">(2D)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">10.5.2.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest not using antiplatelet agents to treat IgAN. <span class="grade-badge grade-2C">(2C)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">10.5.3.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest that tonsillectomy not be performed for IgAN. <span class="grade-badge grade-2C">(2C)</span></div>
+                    
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">10.6</span>
+        <span class="chapter-title">Atypical forms of IgAN</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title bg"><span class="icon">📋</span> Background</div>
+            <div class="content-block bg">Patients with IgAN can present with proteinuria within the nephrotic range (43.5 g/d), and it portends a poor prognosis if this high-grade proteinuria persists during follow-up. However, the typical accompanying findings of complete nephrotic syndrome (edema, hypoalbuminemia, hyperlipidemia) are uncommon. Rarely, some patients with nephrotic syndrome have been identified in whom kidney biopsy shows minimal glomerular changes by light microscopy, diffuse podocyte foot process effacement on electron microscopy, and predominant mesangial deposits of IgA on immunofluorescence. A coincidence of two different glomerular diseases (minimal-change nephrotic syndrome and IgAN) has been proposed as the most likely explanation for such cases.</div>
+        </div>
+        <div class="section">
+            <div class="section-title rat"><span class="icon">🔍</span> Rationale (Key Evidence Points)</div>
+            <div class="bullet-card">There is low-quality evidence to recommend that patients with nephrotic syndrome and coincidental histological findings of MCD and IgAN should be treated like patients with MCD.</div>
+            <div class="bullet-card">ATN and intratubular erythrocyte casts are the most common pathological findings in kidney biopsies during AKI accompanying macroscopic hematuria episodes in IgAN.</div>
+            <div class="bullet-card">Kidney function usually, but not always, recovers completely after the disappearance of macroscopic hematuria.</div>
+            <div class="bullet-card">There is no RCT of treatment in crescentic IgAN. The three largest observational studies all concluded that immunosuppression is potentially useful. In a stu patients with diffuse crescentic IgAN treated with immunosuppression, 67% of patients maintained sufficient kidney function to avoid renal replacement therapy, four had SCr &lt;1.4 mg/dl (o mmol/l), and only five were dialysisdependent. In another study, although an improved outcome was seen in those receiving immunosuppression, the conclusions were cautious, as the treated and untreated groups were not comparable. The third stupositive effects of immunosupression. This stui.v. methylprednisolone 15 mg/kg/d for 3 days and monthly i.v. cyclophosphamide 0.5 g/m² for months. Twelve treated patients were compared to 12 historical controls. After 36 months, the rate of ESRD in the treated group was lower (one out of 12) than in the historical controls (five out of 12).</div>
+        </div>
+        <div class="section">
+            <div class="section-title rec"><span class="icon">⭐</span> Recommendations</div>
+            <div class="rec-card">
+                <span class="rec-id">10.6.1.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We recommend treatment as for MCD (see Chapter 5) in nephrotic patients showing pathological findings of MCD with mesangial IgA deposits on kidney biopsy. <span class="grade-badge grade-2A">(2B)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">10.6.2.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">Perform a repeat kidney biopsy in IgAN patients with AKI associated with macroscopic hematuria if, after 5 days from the onset of kidney function worsening, there is no improvement. <span class="grade-badge grade-ng">(Not Graded)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">10.6.2.2</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest general supportive care for AKI in IgAN, with a kidney biopsy performed during an episode of macroscopic hematuria showing only ATN and intratubular erythrocyte casts. <span class="grade-badge grade-2C">(2C)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">10.6.3.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">Define crescentic IgAN as IgAN with crescents in more than 50% of glomeruli in the renal biopsy with rapidly progressive renal deterioration. <span class="grade-badge grade-ng">(Not Graded)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">10.6.3.2</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest the use of steroids and cyclophosphamide in patients with IgAN and rapidly progressive crescentic IgAN, analogous to the treatment of ANCA vasculitis (see Chapter 13). <span class="grade-badge grade-2C">(2D)</span></div>
+                    
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">11.1</span>
+        <span class="chapter-title">Treatment of HSP nephritis in children</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title rec"><span class="icon">⭐</span> Recommendations</div>
+            <div class="rec-card">
+                <span class="rec-id">11.1.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest that children with HSP nephritis and persistent proteinuria, 40.5-1g/d per 1.73m2, are treated with ACE-I or ARBs. <span class="grade-badge grade-2C">(2D)</span></div>
+                    
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">11.1.2</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest that children with persistent proteinuria, 41 g/d per 1.73 m², after a trial of ACE-I or ARBs, and GFR &gt;50 ml/min per 1.73 m², be treated the same as for IgAN with a 6-month course of corticosteroid therapy (see Chapter 10). <span class="grade-badge grade-2C">(2D)</span></div>
+                    
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">11.2</span>
+        <span class="chapter-title">Treatment of crescentic HSP nephritis in children</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title bg"><span class="icon">📋</span> Background</div>
+            <div class="content-block bg">HSP is an acute small-vessel vasculitis, characterized clinically by a nonthrombocytopenic purpuric rash, nondeforming arthritis, gastrointestinal involvement, and nephritis. The incidence of HSP is about 10 cases per 100,000 per year. It affects all ages, but 90% of cases are found in those less than 10 years of age, with the median age at presentation being 6 years. Kidney involvement occurs in 30-50% patients. Microscopic hematuria is the most common finding. In a systematic review of 12 studies of 1133 unselected children with HSP, abnormal urinalysis occurred in 34% with the majority (79%) having isolated hematuria with or without proteinuria. Only 21% of those with kidney involvement (or 7.2% of all cases) developed a nephritic and/or nephrotic syndrome. Ninety percent of children had developed kidney involvement by 8 weeks after acute presentation, while 97% developed kidney involvement by 6 months. Recurrence of rash and other symptoms occur in one-third of patients. Nephritis is associated with older age at presentation, persistent rash, and recurrence of HSP, while proteinuria &gt;20 mg/m²/h was associated with recurrence and severe abdominal pain. Only 1-3% of patients progress to ESRD. Long-term prognosis correlates with kidney presentation at onset. Compared to 1.6% of children with isolated hematuria with/without proteinuria, 19.5% of &amp; 2012 KDIGO children with nephritic or nephrotic syndromes at initial presentation have nephrotic-range proteinuria, hypertension, and/or reduced GFR at long-term follow up. Among 78 patients managed in specialized pediatric kidney units, 44% of those with a nephritic or nephrotic presentation had hypertension and/or impaired kidney function at a mean follow-up of 23.4 years, while 82% of those presenting with hematuria with or without proteinuria had normal urinalysis, kidney function, and blood pressure. A recent study of 103 children found that, at final follow up, GFR correlated with GFR and proteinuria at onset and 1 year, with ISKDC pathology grade and interstitial fibrosis. Multivariate analysis identified that proteinuria at 1 year and ISKDC grade were most useful in identifying patients with a poor prognosis. However, one long-term stuon first kidney biopsy did not correlate with the risk of a poor outcome (hypertension, persistent proteinuria, ESRD).</div>
+        </div>
+        <div class="section">
+            <div class="section-title rat"><span class="icon">🔍</span> Rationale (Key Evidence Points)</div>
+            <div class="bullet-card">There is no evidence for the use of RAS blockade in HSP nephritis in children, but an RCT in children and young adults with IgAN demonstrated the benefit of this therapy in reducing proteinuria and maintaining GFR.</div>
+            <div class="bullet-card">There is no evidence for the use of oral corticosteroids in HSP nephritis, but data from RCTs in adults with IgAN have demonstrated a benefit in reducing proteinuria and maintaining GFR.</div>
+            <div class="bullet-card">There is very low–quality evidence for the benefit of highdose corticosteroids and immunosuppressive agents in HSP nephritis with deteriorating kidney function.</div>
+        </div>
+        <div class="section">
+            <div class="section-title rec"><span class="icon">⭐</span> Recommendations</div>
+            <div class="rec-card">
+                <span class="rec-id">11.2.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest that children with crescentic HSP with nephrotic syndrome and/or deteriorating kidney function are treated the same as for crescentic IgAN (see Recommendation 10.6.3). <span class="grade-badge grade-2C">(2D)</span></div>
+                    
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">11.3</span>
+        <span class="chapter-title">Prevention of HSP nephritis in children</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title bg"><span class="icon">📋</span> Background</div>
+            <div class="content-block bg">At first presentation with HSP, nephritis may be clinically mild or even absent. Therefore, treatment strategies at the time of presentation have been developed with the goal of preventing nephritis, or reducing the risk of severe persistent nephritis.</div>
+        </div>
+        <div class="section">
+            <div class="section-title rat"><span class="icon">🔍</span> Rationale (Key Evidence Points)</div>
+            <div class="bullet-card">There is moderate-quality evidence to recommend that corticosteroids not be given at presentation of HSP, since they do not appear to influence the development of persistent kidney involvement. meta-analysis removed heterogeneity without altering the findings. Two RCTs found no significant difference in the risk of severe nephritis (nephrotic-range proteinuria, hypertension with/without reduced kidney function) between children treated with prednisone or placebo at presentation, though the number of events was small, resulting in imprecision (261 children; RR 1.92; 95% CI 0.57-6.50). There are no data on prevention strategies for HSP nephritis in adults.</div>
+        </div>
+        <div class="section">
+            <div class="section-title rec"><span class="icon">⭐</span> Recommendations</div>
+            <div class="rec-card">
+                <span class="rec-id">11.3.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We recommend not using corticosteroids to prevent HSP nephritis. <span class="grade-badge grade-1A">(1B)</span></div>
+                    
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">11.4</span>
+        <span class="chapter-title">HSP nephritis in adults</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title rat"><span class="icon">🔍</span> Rationale (Key Evidence Points)</div>
+            <div class="bullet-card">An RCT comparing a 6- to 12-month course of corticosteroids to shorter-duration corticosteroids (28 days) should be performed in children with moderately severe HSP nephritis (acute nephritic syndrome or nephrotic syndrome with normal kidney function and &lt;50% crescents or sclerosing lesions on biopsy).</div>
+            <div class="bullet-card">RCTs are required to determine whether immunosuppressive agents (cyclosporine, azathioprine, MMF) and corticosteroids are effective in treating children with severe HSP nephritis (acute nephritic syndrome, nephrotic syndrome with or without reduced kidney function with 450% crescents or sclerosing lesions on biopsy).</div>
+        </div>
+        <div class="section">
+            <div class="section-title rec"><span class="icon">⭐</span> Recommendations</div>
+            <div class="rec-card">
+                <span class="rec-id">11.4.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest that HSP nephritis in adults be treated the same as in children. <span class="grade-badge grade-2C">(2D)</span></div>
+                    
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+<div class="report-footer">
+    Generated by KDIGO Guideline Extraction Pipeline · TKDKG
+</div>
+
+<script>document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.chapter-header').forEach(hdr => {
+        hdr.addEventListener('click', () => {
+            hdr.closest('.chapter').classList.toggle('collapsed');
+        });
+    });
+});
+</script>
+</body>
+</html>

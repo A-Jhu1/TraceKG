@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KDIGO Guideline Extraction Report</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>/* ---------- reset & base ---------- */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+    font-family: 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: #0f1117;
+    color: #e0e0e0;
+    line-height: 1.75;
+    padding: 0;
+}
+
+/* ---------- header ---------- */
+.report-header {
+    position: relative;
+    background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+    padding: 50px 40px 40px;
+    overflow: hidden;
+}
+.report-header::before {
+    content: '';
+    position: absolute; top: -50%; left: -50%;
+    width: 200%; height: 200%;
+    background: radial-gradient(circle at 30% 40%, rgba(99,102,241,.15) 0%, transparent 60%),
+                radial-gradient(circle at 70% 80%, rgba(168,85,247,.12) 0%, transparent 50%);
+    animation: headerPulse 8s ease-in-out infinite alternate;
+}
+@keyframes headerPulse {
+    0%  { transform: translate(0,0)   scale(1);   }
+    100%{ transform: translate(-2%,1%) scale(1.03);}
+}
+.report-header h1 {
+    position: relative;
+    font-size: 32px;
+    font-weight: 700;
+    background: linear-gradient(90deg, #a78bfa, #818cf8, #67e8f9);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 8px;
+    letter-spacing: .5px;
+}
+.report-header .subtitle {
+    position: relative;
+    font-size: 14px;
+    color: rgba(255,255,255,.55);
+    letter-spacing: .3px;
+}
+
+/* ---------- stats ---------- */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    max-width: 1100px;
+    margin: -30px auto 30px;
+    padding: 0 30px;
+    position: relative;
+    z-index: 2;
+}
+.stat-card {
+    background: rgba(30,32,44,.85);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 14px;
+    padding: 22px 20px;
+    text-align: center;
+    transition: transform .25s, box-shadow .25s;
+}
+.stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 8px 30px rgba(99,102,241,.18);
+}
+.stat-number {
+    font-size: 38px;
+    font-weight: 800;
+    background: linear-gradient(135deg, #818cf8, #a78bfa);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    line-height: 1.1;
+}
+.stat-label {
+    margin-top: 6px;
+    font-size: 13px;
+    color: rgba(255,255,255,.5);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+/* ---------- chapters ---------- */
+.content-area {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 30px 60px;
+}
+.chapter {
+    background: rgba(22,24,35,.9);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 16px;
+    margin: 24px 0;
+    overflow: hidden;
+    transition: box-shadow .3s;
+}
+.chapter:hover {
+    box-shadow: 0 4px 30px rgba(99,102,241,.10);
+}
+.chapter-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 24px 28px;
+    cursor: pointer;
+    user-select: none;
+    border-bottom: 1px solid rgba(255,255,255,.04);
+}
+.chapter-header .toggle-icon {
+    font-size: 12px;
+    color: #818cf8;
+    transition: transform .3s;
+    flex-shrink: 0;
+}
+.chapter.collapsed .toggle-icon { transform: rotate(-90deg); }
+.chapter.collapsed .chapter-body { display: none; }
+.chapter-id {
+    font-size: 14px;
+    font-weight: 700;
+    color: #818cf8;
+    background: rgba(99,102,241,.12);
+    padding: 4px 12px;
+    border-radius: 20px;
+    flex-shrink: 0;
+}
+.chapter-title {
+    font-size: 20px;
+    font-weight: 600;
+    color: #f0f0f0;
+}
+.chapter-body { padding: 0 28px 28px; }
+
+/* ---------- sections ---------- */
+.section {
+    margin-top: 24px;
+    animation: fadeInUp .35s ease-out both;
+}
+@keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0);   }
+}
+.section-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    margin-bottom: 12px;
+}
+.section-title.bg  { color: #67e8f9; }
+.section-title.rat { color: #c084fc; }
+.section-title.pp  { color: #34d399; }
+.section-title.rec { color: #fbbf24; }
+.section-title .icon { font-size: 16px; }
+
+.content-block {
+    background: rgba(255,255,255,.03);
+    border-left: 3px solid rgba(255,255,255,.08);
+    padding: 18px 22px;
+    border-radius: 0 10px 10px 0;
+    font-size: 14.5px;
+    color: rgba(255,255,255,.78);
+    line-height: 1.85;
+    margin: 8px 0;
+}
+.content-block.bg  { border-left-color: #67e8f9; }
+.content-block.rat { border-left-color: #c084fc; }
+
+/* ---------- bullet cards ---------- */
+.bullet-card {
+    background: rgba(192,132,252,.06);
+    border-left: 3px solid #c084fc;
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin: 10px 0;
+    font-size: 14px;
+    color: rgba(255,255,255,.80);
+    line-height: 1.75;
+    transition: background .2s;
+}
+.bullet-card:hover { background: rgba(192,132,252,.10); }
+.bullet-card::before {
+    content: '▸';
+    color: #c084fc;
+    font-weight: bold;
+    margin-right: 10px;
+}
+
+/* ---------- recommendations ---------- */
+.rec-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    background: rgba(251,191,36,.04);
+    border: 1px solid rgba(251,191,36,.10);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin: 10px 0;
+    transition: background .2s;
+}
+.rec-card:hover { background: rgba(251,191,36,.08); }
+.rec-id {
+    font-size: 13px;
+    font-weight: 700;
+    color: #fbbf24;
+    white-space: nowrap;
+    padding: 3px 10px;
+    background: rgba(251,191,36,.10);
+    border-radius: 6px;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+.rec-content {
+    font-size: 14.5px;
+    color: rgba(255,255,255,.82);
+    line-height: 1.7;
+}
+.rec-main {
+    flex: 1;
+}
+.rec-support {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(251,191,36,.12);
+}
+.rec-support-block {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(255,255,255,.035);
+    color: rgba(255,255,255,.72);
+    font-size: 13px;
+    line-height: 1.65;
+}
+.rec-support-label {
+    display: block;
+    margin-bottom: 4px;
+    color: #fbbf24;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+.grade-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 10px;
+    border-radius: 20px;
+    margin-left: 8px;
+    vertical-align: middle;
+    white-space: nowrap;
+    letter-spacing: .5px;
+}
+.grade-1A, .grade-1B { background: #065f46; color: #6ee7b7; }
+.grade-1C, .grade-1D { background: #1e3a5f; color: #7dd3fc; }
+.grade-2A, .grade-2B { background: #713f12; color: #fde68a; }
+.grade-2C, .grade-2D { background: #78350f; color: #fdba74; }
+.grade-ng { background: rgba(255,255,255,.06); color: rgba(255,255,255,.45); }
+
+/* ---------- practice-point ---------- */
+.pp-card {
+    background: rgba(52,211,153,.04);
+    border: 1px solid rgba(52,211,153,.10);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin: 10px 0;
+    font-size: 14.5px;
+    color: rgba(255,255,255,.78);
+    line-height: 1.7;
+}
+.pp-title {
+    font-weight: 700;
+    color: rgba(255,255,255,.86);
+    margin-bottom: 8px;
+}
+.pp-bullets {
+    margin-top: 8px;
+}
+.pp-bullet {
+    position: relative;
+    margin: 6px 0;
+    padding-left: 18px;
+}
+.pp-bullet::before {
+    content: "•";
+    position: absolute;
+    left: 0;
+    color: #34d399;
+    font-weight: 800;
+}
+.pp-level-2 { margin-left: 28px; }
+.pp-level-3 { margin-left: 56px; }
+.inline-bullet {
+    color: #34d399;
+    font-weight: 800;
+}
+
+/* ---------- footer ---------- */
+.report-footer {
+    text-align: center;
+    padding: 30px;
+    font-size: 12px;
+    color: rgba(255,255,255,.25);
+    border-top: 1px solid rgba(255,255,255,.04);
+}
+
+/* ---------- scrollbar ---------- */
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: #0f1117; }
+::-webkit-scrollbar-thumb { background: #2a2d3a; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #3a3d4a; }
+</style>
+</head>
+<body>
+
+<!-- ───── header ───── -->
+<div class="report-header">
+    <h1>🔬 KDIGO Guideline — Extraction Report</h1>
+    <p class="subtitle">Chapter-structured extraction ·  Cross-page merging ·  Shared evidence context</p>
+</div>
+
+<!-- ───── stats ───── -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-number">8</div>
+        <div class="stat-label">Chapters</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">4</div>
+        <div class="stat-label">Recommendations</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">0</div>
+        <div class="stat-label">w/ Background</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-number">0</div>
+        <div class="stat-label">w/ Rationale</div>
+    </div>
+</div>
+
+<!-- ───── chapters ───── -->
+<div class="content-area">
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">2.1</span>
+        <span class="chapter-title">Diagnosis</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title pp"><span class="icon">💡</span> Practice Points</div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.1.1: Considerations for the diagnosis of immunoglobulin A nephropathy (IgAN):</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">IgAN can only be diagnosed with a kidney biopsy.</div><div class="pp-bullet pp-level-1">Determine the MEST-C score (mesangial [M] and endocapillary [E] hypercellularity, segmental sclerosis [S], interstitial fibrosis/tubular atrophy [T], and crescents [C]) according to the revised Oxford Classification.</div><div class="pp-bullet pp-level-1">There are no validated diagnostic serum or urine biomarkers for IgAN.</div><div class="pp-bullet pp-level-1">Assess all patients with IgAN for secondary causes.</div></div></div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">2.2</span>
+        <span class="chapter-title">Prognosis</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title pp"><span class="icon">💡</span> Practice Points</div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.2.1: Considerations for the prognostication of primary IgAN:</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">Clinical and histologic data at the time of biopsy can be used to risk stratify patients.</div><div class="pp-bullet pp-level-1">The International IgAN Prediction Tool is a valuable resource to quantify risk of progression and inform shared decision-making with patients. B Calculate by QxMD</div><div class="pp-bullet pp-level-1">The International IgAN Prediction Tool incorporates clinical information at the time of biopsy and cannot be used to determine the likely impact of any particular treatment regimen.</div><div class="pp-bullet pp-level-1">There are no validated prognostic serum or urine biomarkers for IgAN other than eGFR and proteinuria.</div></div></div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">2.3</span>
+        <span class="chapter-title">Treatment</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title pp"><span class="icon">💡</span> Practice Points</div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.3.1: Considerations for treatment of all patients with IgAN who do not have a variant form of primary IgAN:</div><div class="pp-bullets"><div class="pp-bullet pp-level-2">The primary focus of management should be optimized supportive care.</div><div class="pp-bullet pp-level-1">Assess cardiovascular risk and commence appropriate interventions as necessary.</div><div class="pp-bullet pp-level-1">Give lifestyle advice, including information on dietary sodium restriction, smoking cessation, weight control, and exercise, as appropriate.</div><div class="pp-bullet pp-level-1">Other than dietary sodium restriction, no specific dietary intervention has been shown to alter outcomes in IgAN.</div><div class="pp-bullet pp-level-1">Variant forms of IgAN: IgA deposition with minimal change disease (MCD), IgAN with acute kidney injury (AKI), and IgAN with rapidly progressive glomerulonephritis treatment.</div></div></div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.3.1.1: Considerations for treatment of patients with IgAN who are at high risk of progressive CKD despite maximal supportive care.</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">High risk of progression in IgAN is currently defined as proteinuria &gt;0.75–1 g/d despite ≥90 days of optimized supportive care.</div><div class="pp-bullet pp-level-1">Immunosuppressive drugs should be considered only in patients with IgAN who remain at high risk of progressive CKD despite maximal supportive care (The patients enrolled in the only large randomized controlled trial [RCT] suggesting benefit of immunosuppression had an average of 2.4 g/d of proteinuria).</div><div class="pp-bullet pp-level-1">In view of the current uncertainty over the safety and efficacy choices, all patients who remain at high risk of progressive CKD despite maximal supportive care should be offered the opportunity to take part in a clinical trial.</div><div class="pp-bullet pp-level-1">In all patients in whom immunosuppression is being considered, a detailed discussion of the risks and benefits of each drug should be undertaken with the patient recognizing that adverse treatment effects are more likely in patients with an eGFR &lt;50 ml/min per 1.73 m².</div><div class="pp-bullet pp-level-1">There is insufficient evidence to support the use of the Oxford Classification MEST-C score in determining whether immunosuppression should be commenced in IgAN.</div><div class="pp-bullet pp-level-1">There is insufficient evidence to base treatment decisions on the presence and number of crescents in the kidney biopsy.</div><div class="pp-bullet pp-level-1">The International IgAN Prediction Tool cannot be used to determine the likely impact of any particular treatment regimen.</div><div class="pp-bullet pp-level-1">Dynamic assessment of patient risk over time should be performed, as decisions regarding immunosuppression may change. Multiple observational registry studies demonstrate that sustained proteinuria is the most powerful predictor of longterm kidney outcome. Regardless of the nature of the intervention, reduction in proteinuria in observational studies is also independently associated with improved kidney outcome. A recent trial-level analysis of data from RCTs confirms an association between treatment effects on proteinuria and treatment effects on kidney survival (composite of the time to doubling of SCr, ESKD, or death), thereby establishing reduction in proteinuria as a valid surrogate marker of improved outcome in IgAN. Clinical trials included in this analysis typically targeted &lt;1 g/d for proteinuria reduction. Therefore, reduction of proteinuria to &lt;1 g/d is a reasonable target for interventions usedinpatientswithIgANwhoremainathighriskofprogressive CKD despite maximal supportive care.</div></div></div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.3.1.2: Proteinuria reduction to under 1 g/d is a surrogate marker of improved kidney outcome in IgAN, and reduction to under 1 g/d is a reasonable treatment target.</div></div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.3.1.3: Use of glucocorticoids in IgAN:</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">Clinical benefit of glucocorticoids in IgAN is not established and should be given with extreme caution or avoided entirely in situations listed in Figure 23109.</div><div class="pp-bullet pp-level-1">There is insufficient evidence to support the use of the Oxford Classification MEST-C score in determining when any glucocorticoid therapy should be commenced.</div><div class="pp-bullet pp-level-1">There are no data to support efficacy or reduced toxicity of alternate-day reduced protocols.</div><div class="pp-bullet pp-level-1">Where (prednisone equivalent ≥0.5 mg/kg/d) should incorporate prophylaxis against Pneumocystis pneumonia along with gastroprotection and bone protection, according to local guidelines.</div></div></div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.3.1.4: Management of patients with IgAN who remain at high risk for progression after maximal supportive care (Figure 24)</div></div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.3.1.5: Other pharmacologic therapies evaluated in IgAN (Figure 25) </div></div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.3.1.6: Tonsillectomy in IgAN:</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">Tonsillectomy should not be performed as a treatment for IgAN in Caucasian patients.</div><div class="pp-bullet pp-level-1">Tonsillectomy is suggested in some national guidelines for the treatment of recurrent tonsillitis in patients with IgAN.</div><div class="pp-bullet pp-level-1">Multiple studies from Japan have reported improved kidney survival and partial or complete remission of hematuria and proteinuria following tonsillectomy alone or with Supplementary Table S7).</div></div></div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.3.2: Algorithm for the initial assessment and management of the patient with IgAN (Figure 21) Figure 21 | Initial assessment and management of the patient with IgAN. ACEi, angiotensin-converting enzyme inhibitor; ARB, angiotensin II receptor blocker; BP, blood pressure; GN, glomerulonephritis; HIV, human immunodeficiency virus; IgAN, immunoglobulin A nephropathy; MEST-C, mesangial (M) and endocapillary (E) hypercellularity, segmental sclerosis (S), interstitial fibrosis/tubular atrophy (T), and crescents (C).</div></div>
+        </div>
+        <div class="section">
+            <div class="section-title rec"><span class="icon">⭐</span> Recommendations</div>
+            <div class="rec-card">
+                <span class="rec-id">2.3.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We recommend that all patients have their blood pressure managed, as described in Chapter 1. If the patient has proteinuria &gt;0.5 g/d, we recommend that initial therapy be with either an angiotensin-converting enzyme inhibitor (ACEi) or angiotensin II receptor blocker (ARB) <span class="grade-badge grade-1A">(1B)</span></div>
+                    <div class="rec-support"><div class="rec-support-block"><span class="rec-support-label">Basis</span>This recommendation is based on an extensive boshowing that hypertension and proteinuria are major risk factors for progression of CKD and that treatment of hypertension and reduction of proteinuria reduce the risk of progression to kidney failure. Data specifically in IgAN, while not extensive, are consistent with these observations. There are no studies to show dual blockade with an ACEi and ARB is superior to single blockade in IgAN. A post hoc analysis of the STOP-IgAN trial demonstrated no additional benefit with dual blockade. In the judgment of the Work Group, a strong recommendation is warranted because of the consistency of the benefits for treatment of hypertension and proteinuria &lt;bserved across the spectrum of kidney diseases, the generally low risk of harm for hypertension and antiproteinuric treatment, and the lack of rationale for a different recommendation for IgAN specifically.</div><div class="rec-support-block"><span class="rec-support-label">Key Information</span>Balance of benefits and harms. Controlling BP and reducing proteinuria slow progression of CKD and reduce CV risk in general CKD populations. The benefits of treatment substantially outweigh the potential harms (e.g., orthostatic hypotension and adverse drug reactions). There is no evidence that the benefits and harms are different for patients with CKD due to IgAN, and there is some evidence that they are similar. Quality of evidence. High-quality data support the benefits of BP control and reduction of proteinuria for slowing of kidney disease progression in all CKD populations. There are limited data specifically in IgAN, but there is no a priori reason to suspect that the larger bogeneralizable to people with IgAN. The quality of the evidence for the IgAN population is moderate because of the reliance on the indirect evidence from the general CKD studies. Additionally, the small number of RCTs that have examined antihypertensive medication in patients with IgAN have seldom reported critical and important outcomes such as all-cause mortality, kidney failure, or complete remission, and other outcomes are of moderate quality because of stucation concealment, or inadequate blinding of participants, and outcome assessors) or imprecision (only one stuevents; Supplementary Table S and Supplementary Table S). Values and preferences. The Work Group judged that most patients would place a higher value on the potential benefits of hypertension and antiproteinuric treatment compared to the potential harms associated with treatment. Resource use and costs. According to the Global Health Observatory data repository (World Health Organization [WHO]), ACEi (and CCB) are widely, but not uniformly, available in high IgAN–prevalence areas. There is much wider variability in the availability of holistic programs to address lifestyle modification, including smoking cessation, weight reduction/dietary modification, and exercise programs for control of hypertension, both across regions and within countries. Considerations for implementation. Control of BP involves initial lifestyle modification followed by medication in those with persistent hypertension (Chapter 1). Patients should be offered access to weight reduction, dietary modification, and exercise programs, if appropriate, as a part of a holistic approach to control of BP. Targets for BP control in IgAN are no different than those stated in Chapter 1. In particular, there is no evidence to suggest that the BP target should be different between men and women or between people of different races.</div><div class="rec-support-block"><span class="rec-support-label">Rationale</span>In comparison to other glomerular diseases, which may be associated with distinct disease relapses, episodes of NS, or AKI, IgAN is typically a slowly progressive disease. In IgAN, strategies to control BP and minimize proteinuria are currently viewed as centrally important in addition to attempts to modify the underlying disease pathogenesis with immunosuppressant medication. Epidemiologic studies of large IgAN cohorts in North America, Asia, and Europe consistently identify uncontrolled hypertension and proteinuria as independent risk factors for progression in IgAN. In the stuet al., which included outcomes in 1155 patients, there was a statistically significantly improved 10-year kidney survival in patients with sustained proteinuria of 0.5–1 g/ d compared to &gt;1 g/d, with 10-year dialysis-free survival of 94% (95% CI: 90%–98%), and 20-year dialysis-free survival of 89% (95% CI: 82%–96%). In an RCT of 49 patients with IgAN, an achieved mean BP of 129/70 mm Hg stabilized GFR &lt;ver 3 years, whereas patients with an achieved mean BP of 136/76 mm Hg showed an average decline in GFR &lt;f 13 ml/min over 3 years. Retrospective data from large registries show that patients with IgAN treated with an ACEi to control BP have a lower rate of annual loss of kidney function than similar patients not treated with ACEi or ARB. An RCT of 44 patients with IgAN demonstrated a benefit of an ACEi (enalapril) on progressive kidney disease (better kidney survival and reduction in proteinuria) compared to equivalent BP control with alternative antihypertensives (nifedipine, amlodipine, atenolol, diuretics, and doxazosin). An RCT of 109 Asian patients with IgAN showed greater proteinuria reduction and slowing of the rate of kidney deterioration with an ARB (valsartan) compared to placebo. There are no RCT data available on the efficacy or safety of dual blockade with an ACEi and ARB in IgAN. A post hoc analysis of the STOP-IgAN trial demonstrated no additional benefit with dual blockade.</div></div>
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">2.3.1.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We suggest that patients who remain at high risk of progressive CKD despite maximal supportive care be considered for a 6-month course of glucocorticoid therapy. The important risk of treatment-emergent toxicity must be discussed with patients, particularly those who have an eGFR &lt;50 ml/min per 1.73 m² <span class="grade-badge grade-2A">(2B)</span></div>
+                    <div class="rec-support"><div class="rec-support-block"><span class="rec-support-label">Basis</span>In the absence of a rapidly progressive loss of kidney function, supportive therapy is the mainstay of treatment for adults with IgAN. Following 6 months of optimization of supportive therapy, a substantial proportion of patients with &gt;1 g/d of proteinuria considered for enrollment into clinical trials no longer qualify for randomization due to reduction in proteinuria. Shorter periods of 3 months may be considered in patients already receiving RAS blockade prior to biopsy diagnosis. The largest available RCT of glucocorticoids is the TESTING study; investigators halted enrollment prematurely due to safety concerns in the glucocorticoid-treated group. Patients in this stuintensive conservative therapy; this level is notably higher than that in the patients enrolled in the STOP-IgAN study, in which patients had 1.6–1.8 g of proteinuria per day. Early analysis suggested efficacy of glucocorticoids, and this underlies the recommendation to consider use of this medication in IgAN. However, there were serious adverse events, including 2 deaths related to infectious complications. In discussion with clinicians, patients may choose not to receive glucocorticoids due to risk.</div><div class="rec-support-block"><span class="rec-support-label">Key Information</span>Balance of benefits and harms. This is a weak recommendation due to the significant risk of toxicity with the therapy. Consideration of glucocorticoid therapy must include a discussion regarding the risk of treatment-emergent toxicity associated with this medication and individualized risk assessment. The efficacy and toxicity of lower doses of glucocorticoids in similar populations are not known and are the subject of an ongoing investigation (NCT01560052). Quality of evidence. This recommendation is based upon moderate-quality evidence. The quality of the evidence from 4 RCTs that have compared glucocorticoid therapy with supportive therapy was moderate for critical and important outcomes (all-cause mortality, kidney failure, infection, doubling of SCr, and annual GFR loss) because of study limitations or imprecision (few events). However, the quality of the evidence was low for complete remission because of stuSupplementary Table S). Values and preferences. The Work Group judged that most patients would place a high value on preservation of long-term kidney function. However, the tolerance for side effects and adverse events may also be limited in patients with relatively preserved kidney function and asymptomatic proteinuria under 2 g/d. Therefore, clinicians must engage in a thorough discussion of risks and benefits of glucocorticoids and consider individual patient characteristics that may place them at higher risk of toxicity (Practice Point 2.3.3). Resource use and costs. Glucocorticoids are included in the WHO Model List of Essential Medicines (2017) and are generally readily accessible and inexpensive. Resources for monitoring for risks of treatment-emergent toxicity (e.g., screening for latent infections, bone mineral density scanning) are, however, not uniformly available. Considerations for implementation. Practitioners should provide individualized assessment of patient risk of progression and risk of treatment-emergent toxicity. Risks for development of reduction of kidney function and kidney failure can be estimated based using the International IgAN Prediction Tool to guide discussions with patients. Practitioners may consider not offering glucocorticoids in patients with particular clinical characteristics, placing them at higher risk of treatment-emergent toxicity (Practice Point 2.3.2).</div><div class="rec-support-block"><span class="rec-support-label">Rationale</span>The Work Group acknowledged the importance of a reduction in proteinuria and short-term loss of eGFR as surrogate markers of long-term prevention of CKD and kidney failure. An initial series of small RCTs supported greater reduction in proteinuria compared to supportive therapy alone, with or without uniform use of RAS blockade. However, the confidence in estimates of efficacy and toxicity for these studies is low due to small sample size. The STOP-IgAN RCT included 162 subjects to evaluate the impact of addition of immunosuppressive therapy to supportive care on a hierarchical series of primary outcomes, including proteinuria and GFR targets. At 3 years, patients receiving immunosuppression benefitted from a higher rate of remission of proteinuria (17% vs. 5%, P &lt;0.01). This was not associated with differences in GFR endpoints at 3 years. The proteinuria at randomization was relatively low (1.6 g/ d and 1.8 g/d), and over 3 years, patients in the supportive care group experienced only a 4.2 ml/min per 1.73 m² decline in kidney function, confirming the impact of rigorous supportive care in IgAN. But this result also means that patients in the immunosuppression arm had low baseline rates of eGFR loss and therefore were unlikely to develop endpoints Figure 22 | Glucocorticoid regimens used in clinical trials of IgAN where there was uniform use of renin-angiotensin system (RAS) inhibition. 1Therapeutic Evaluation of Steroids in IgA Nephropathy Global (TESTING): TESTING Low Dose Stu2Manno et al.Lv et al. over a relatively short follow-up period of 3 years. There was one immunosuppression-related death in a patient. Longterm outcome data of the STOP-IgAN cohort after a median follow-up of 7 years showed that 48% of the cohort reached the endpoint of 40% eGFR loss, ESKD, or death, with ESKD developing in 25% of trial participants. The addition of immunosuppression to standard of care did not alter the long-term outcome. The largest available RCT of patients at high risk of disease progression (TESTING trial) halted enrollment after randomization of 262 of a planned 750 subjects, due to an 11% greater risk of serious adverse events in the glucocorticoid group (95% CI: 4.8%–18.2%). This included 2 deaths related to infectious complications. At the time of analysis, the primary kidney outcome (composite 40% reduction in eGFR, kidney failure, death due to kidney disease) occurred significantly less frequently in the glucocorticoid group (HR: 0.37; 95% CI: 0.17–0.85), suggesting efficacy. There was no difference in the rate of ESKD noted, albeit in the context of premature cessation of the stuwere differences in the patients in the TESTING study compared to the STOP-IgAN trial, and this may account for some differences observed in the toxicity and efficacy of glucocorticoids. Patients were nearly all of Asian descent, had higher median proteinuria excretion (2.5 g/d at baseline), and subjects in the placebo group experienced an annual rate of kidney function decline of –6.95 ml/min per 1.73 m². The TESTING stu ml/min per 1.73 m². However, only 26 randomized patients had an eGFR &lt;30 ml/min per 1.73 m², and subgroup analyses were limited by the early termination of the trial. Therefore, evidence of efficacy in patients with very low eGFR is low, and toxicity of immunosuppression may be greater. The TESTING stumodified regimen, and the analyses of the originally planned primary outcome is pending. Until these data are available, one can only work with available data suggesting early signs of efficacy of glucocorticoids in patients at high risk of disease progression, with significant risk of toxicity. Glucocorticoid regimens used in the 3 most recent RCTs are detailed in Figure 22.</div></div>
+                </div>
+            </div>
+            <div class="rec-card">
+                <span class="rec-id">2.3.2</span>
+                <div class="rec-main">
+                    <div class="rec-content">We recommend that all patients with proteinuria &gt;0.5 g/d, irrespective of whether they have hypertension, be treated with either an ACEi or ARB <span class="grade-badge grade-1A">(1B)</span></div>
+                    <div class="rec-support"><div class="rec-support-block"><span class="rec-support-label">Basis</span>This recommendation is based on the extensive boacross all types of proteinuric glomerular disease, including IgAN, that higher levels of proteinuria are associated with worse kidney outcomes and that a reduction in proteinuria, independent of changes in BP control, is associated with improved kidney outcome. There are no studies to show that dual blockade with an ACEi or ARB is superior to single blockade in IgAN. A post hoc analysis of the STOP-IgAN trial demonstrated no additional benefit with dual blockade. In the judgment of the Work Group, a strong recommendation is warranted because of the consistency of the benefit for treatment of proteinuria &lt;bserved across the spectrum of kidney diseases, the generally low risk of harm of antiproteinuric treatment, and the lack of rationale for a different recommendation for IgAN specifically.</div><div class="rec-support-block"><span class="rec-support-label">Key Information</span>Balance of benefits and harms. Reducing proteinuria slows progression of CKD and reduces CVrisk. For other kidney diseases, the benefits of treatment substantially outweigh the potential harms (e.g., orthostatic hypotension and adverse drug reactions). There is no evidence that the benefits and harms are different for IgAN specifically, and there is some evidence that they are similar. In normotensive individuals, RAS blockade should be initiated cautiously, and we outline a potential approach in the section on Considerations for implementation. Quality of evidence. The evidence for a renoprotective effect of proteinuria reduction in the setting of normotension is of lower quality than the evidence supporting the treatment of hypertension. However, the individual patient-level metaanalysis by Inker et al. included studies with a range of BP targets and achieved BP, and across all of these studies, a reduction in proteinuria was associated with improved clinical outcome independent of changes in BP. This analysis has subsequently been updated with results from the TESTING and STOP-IgAN trials and affirmed the initial observations of the Inker et al. meta-analysis. The evidence from the individual patient-level metaanalysis is indirect, as there are a limited number of studies that have compared RASi with usual care in patients with IgAN without hypertension and proteinuria &gt;0.5 g/g. However, 3 studies that include this population reported moderate quality of the evidence for proteinuria and CrCl (stuitations include lack of allocation concealment, or inadequate blinding of participants, and outcome assessors) and low quality of the evidence for doubling SCr (due to very serious imprecision; Supplementary Table S). Values and preferences. The Work Group judged that most patients would place high value on the potential benefits of antiproteinuric treatment compared to the potential harms associated with treatment. However, younger patients with low/ normal BP may place a lower value on the potential benefits of RAS blockade due to the risk of orthostatic hypotension. Resource use and costs. According to the Global Health Observatory data repository (WHO), ACEi are widely, but not uniformly, available in high IgAN–prevalence areas. It is important to note, however, that in some countries, the use of RAS blockade in patients who are normotensive yet proteinuric is widely implemented but not always supported by health insurers. Considerations for implementation. When commencing RAS blockade in patients who are normotensive, it is imperative that patients are started on low-dose therapy initially, and that dose escalation is controlled with the aim for the patient to be treated with the maximal tolerated dose of either ACEi or ARB to achieve the maximal reduction in proteinuria while minimizing side effects, in particular orthostatic hypotension. The maximal tolerated dose will often be less than the recommended maximal dose for that territory.</div><div class="rec-support-block"><span class="rec-support-label">Rationale</span>The severity of proteinuria has been consistently shown in studies from North America, Europe, and Asia to be an independent risk factor for progression in IgAN. In the stuthere was a statistically significantly improved 10-year kidney survival in patients with sustained proteinuria &lt;f 0.5–1 g/d compared to &gt;1 g/d, with 10-year dialysis-free survival of 94% (95% CI: 90%–98%), and 20-year dialysis-free survival of 89% (95% CI: 82%–96%). A meta-analysis of 8 trials involving 866 patients evaluated the antiproteinuric effect of ARB in patients who are normotensive with proteinuria. Compared with a control group, the use of an ARB was associated with a significant reduction in urinary protein excretion in patients with diabetes and moderately increased albuminuria, and nephropathy with overt proteinuria without diabetes. This effect was consistently seen in both Western and Asian populations. Included in this meta-analysis was a small stunormotensive aged 18–54 years with proteinuria (1–3 g/d) and normal kidney function (CrCl &gt;80 ml/min) who were randomly divided into 4 treatment groups (verapamil 120 mg/d; trandolapril 2 mg/d; candesartan cilexetil 8 mg/d; and placebo). The antiproteinuric response in the trandolapril and candesartan cilexetil groups were similar (–38% vs. –40%) and significantly greater than that of verapamil (P &lt; 0.01). In an individual participant-level meta-analysis of data for 830 patients from 11 RCTs, a reduction in proteinuria was associated with a lower risk for doubling of SCr level, ESKD, or death in IgAN, and this was consistent across studies. This effect was independent of the presence or absence of hypertension. There are no RCT data available on the efficacy or safety of dual blockade with an ACEi and ARB in IgAN. A post hoc analysis of the STOP-IgAN trial demonstrated no additional benefit with dual blockade. It is uncertain, however, whether RAS blockade will lead to better outcomes in IgAN with moderately increased albuminuria (30–300 mg/d) and normal BP, given the absence of RCTs addressing this question. 2.3.1 Patients with IgAN who are at high risk of progressive CKD despite maximal supportive care These patients are defined as those with persistent UPE &gt;1 g/ d despite treatment with a maximal tolerated or allowed daily dose of RAS blockade for a minimum of 3 months and having achieved the recommended BP target as described in Chapter 1 for a minimum of 3 months. Variant forms of IgAN may require specific immediate treatment.</div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">2.4</span>
+        <span class="chapter-title">Special situations</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title pp"><span class="icon">💡</span> Practice Points</div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.4.1: IgAN with nephrotic syndrome:</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">Rarely, patients with IgAN present with the nephrotic syndrome (including edema and both hypoalbuminemia and nephrotic-range proteinuria &gt;3.5 g/d).</div><div class="pp-bullet pp-level-1">In these cases, mesangial IgA deposition can be associated with light and electron microscopy features otherwise consistent with a podocytopathy resembling MCD.</div><div class="pp-bullet pp-level-1">It is unclear whether this is a specific podocytopathic variant of IgAN or the existence of MCD in a patient with IgAN.</div><div class="pp-bullet pp-level-1">Patients with a kidney biopsy demonstrating mesangial IgA deposition and light and electron microscopy features otherwise consistent with MCD should be treated in accordance with the guidelines for MCD (Chapter 5).</div><div class="pp-bullet pp-level-1">Patients with nephrotic syndrome whose kidney biopsy has coexistent glomerulonephritis (MPGN) should be managed in the same way as those patients at high risk of progressive CKD despite maximal supportive care.</div><div class="pp-bullet pp-level-1">Nephrotic-range proteinuria without nephrotic syndrome may also be seen in IgAN, and this commonly reflects coexistent secondary focal segmental glomerulosclerosis (FSGS) (e.g., obesity, uncontrolled hypertension) or development of extensive glomerulosclerosis and tubulointerstitial fibrosis.</div></div></div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.4.2: IgAN with AKI:</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">AKI can occur in patients with IgAN in the context of severe visible hematuria, commonly in association with an upper respiratory tract infection. A repeat kidney biopsy should be considered in patients who fail to show improvement following cessation of the hematuria. Immediate management of AKI with visible hematuria should focus on supportive care for AKI.</div><div class="pp-bullet pp-level-1">IgAN may also present with AKI either de novo or during its natural history due to an RPGN with extensive crescent formation, commonly in the absence of visible hematuria. In the absence of visible hematuria and when other causes of an RPGN (e.g., antineutrophil cytoplasmic [AAV], anti-glomerular basement membrane [GBM] disease) and reversible causes (e.g., drug toxicity, common preand post-kidney causes) have been excluded, a kidney biopsy should be performed as soon as possible.</div></div></div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.4.3: IgAN with RPGN:</div><div class="pp-bullets"><div class="pp-bullet pp-level-2">Rapidly progressive IgAN is defined as a ≥50% decline in eGFR over ≤3 months, where other causes of an RPGN (e.g., AAV, anti-GBM disease) and reversible causes (e.g., drug toxicity, common preand post-kidney causes) have been excluded.</div><div class="pp-bullet pp-level-2">A kidney biopsy is essential in these cases and will commonly demonstrate mesangial and endocapillary hypercellularity, and a high proportion of glomeruli affected by crescents with areas of focal necrosis.</div><div class="pp-bullet pp-level-2">The presence of crescents in a kidney biopsy in the absence of a concomitant change in serum creatinine (SCr) does not constitute rapidly progressive IgAN; however, these patients require close follow-up to ensure prompt detection of any GFR decline. If this occurs, a second kidney biopsy may be considered.</div><div class="pp-bullet pp-level-1">Patients with rapidly progressive IgAN should be offered treatment with cyclophosphamide and glucocorticoids in accordance with the guidelines for AAV (Chapter 9).</div><div class="pp-bullet pp-level-1">Prophylactic measures that should accompany immunosuppression are discussed in Chapter 1.</div><div class="pp-bullet pp-level-1">There is insufficient evidence to support the use of rituximab for the treatment of rapidly progressive IgAN.</div></div></div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.4.4: IgAN and pregnancy planning:</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">IgAN is a disease predominantly of young adults, and all women of childbearing potential should be offered preconception counseling when appropriate.</div><div class="pp-bullet pp-level-1">Preconception counseling should include a discussion on cessation of renin–angiotensin system (RAS) blockade. Blood pressure control should be optimized with alternative antihypertensive medications prior to conception.</div><div class="pp-bullet pp-level-1">In those women at high risk of progressive CKD (Recommendation 2.3.1.1) despite maximal supportive care, a trial of immunosuppression to optimize immunologic activity and reduce proteinuria prior to conception may immunosuppression during pregnancy.</div></div></div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.4.5: IgAN in children: General considerations</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">For the purposes of this practice point, children are defined as those aged &lt;18 years. It is acknowledged that post-pubertal children in some respects may have a similar course and response to treatment as adults with IgAN, but there are insufficient data currently to recommend that they be managed as adults with IgAN.</div><div class="pp-bullet pp-level-1">Visible hematuria is more frequent in children than in adults, and this may account for earlier diagnosis in children.</div><div class="pp-bullet pp-level-1">Children generally have higher eGFR, lower urine protein excretion, and more hematuria than adults at diagnosis. Kidney biopsy in children</div><div class="pp-bullet pp-level-1">A kidney biopsy is usually performed at presentation of symptoms (hematuria, proteinuria, normal C3) in order to confirm the diagnosis (and rule out other diagnoses) and assess the degree of inflammation/presence of necrosis.</div><div class="pp-bullet pp-level-1">Inflammation, cellularity tend to be more prevalent in kidney biopsies of IgAN in children than in those of adults. Treatment</div><div class="pp-bullet pp-level-1">There is strong evidence suggesting a benefit of RAS blockade in children. All children with IgAN and</div><div class="pp-bullet pp-level-2">It is widely acknowledged that treatment of IgAN with immunosuppression differs between adults and children, and that in children, the use of immunosuppressants is more widespread, particularly the use of glucocorticoids. However, RCTs and specific expert consensus-driven indications are lacking.</div><div class="pp-bullet pp-level-2">Evidence derived mostly from retrospective studies suggests that treatment with glucocorticoids (plus secondline immunosuppression) leads to improved kidney survival.</div><div class="pp-bullet pp-level-2">In children with proteinuria &gt;1 g/d or PCR &gt;1 g/g (100 mg/mmol) and/or mesangial hypercellularity, most pediatric nephrologists will treat with glucocorticoids in addition to RAS blockade from time of diagnosis. Duration of treatment is not established, but usually 4 weeks of 1–2 mg/kg/d of oral prednisolone (or equivalent) followed by alternate-day tapering over 4–6 months is employed. Regimens including intravenous methylprednisolone are also used.</div><div class="pp-bullet pp-level-2">Evidence for the use of non-glucocorticoid immunosuppressants in addition to glucocorticoids is scarce, but this approach may be considered in more severe cases.</div><div class="pp-bullet pp-level-2">As for adults, IgAN with MCD may be found, and it should be treated as steroid-sensitive nephrotic syndrome (SSNS; Chapter 4).</div><div class="pp-bullet pp-level-2">As in adults, children with rapidly progressive IgAN have a poor outcome, and despite limited evidence, this subgroup should be offered treatment with glucocorticoids (usually cyclophosphamide.</div><div class="pp-bullet pp-level-2">Aim for proteinuria ≤200 mg/d (≤400 mg/1.73 m²/d) or PCR ≤200 mg/g (≤0.2 g/g [≤20mg/mmol]).</div><div class="pp-bullet pp-level-2">Aim for SBP at &lt;90th percentile for age, sex, and height.</div><div class="pp-bullet pp-level-2">Continue to follow patients even after complete remission, as they can relapse even after many years. </div></div></div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">2.5</span>
+        <span class="chapter-title">Diagnosis</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title pp"><span class="icon">💡</span> Practice Points</div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.5.1: Considerations for the diagnosis of immunoglobulin A vasculitis (IgAV):</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">Unlike children, there are no internationally agreed upon criteria for the diagnosis of IgAV in adults, although a clinical diagnosis of IgAV is often made based on the criteria described for children.</div><div class="pp-bullet pp-level-1">In adults with a vasculitic rash typical of IgAV, a kidney biopsy should be performed in the setting of features consistent with a persistent and/or significant nephritis, RPGN, proteinuria &gt; 1g/d, and/or impaired kidney function.</div><div class="pp-bullet pp-level-1">Assess all adult patients with IgAV for secondary causes.</div><div class="pp-bullet pp-level-1">Assess all adult patients with IgAV for malignancy, with ageand sex-appropriate screening tests.</div></div></div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">2.6</span>
+        <span class="chapter-title">Prognosis</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title pp"><span class="icon">💡</span> Practice Points</div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.6.1: Considerations for the prognostication of IgAV:</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">Retrospective data from a limited number of small registries have identified uncontrolled hypertension and the amount of proteinuria at presentation, and hypertension and mean proteinuria during follow-up, as predictors of a poor kidney outcome in adults with IgAV.</div><div class="pp-bullet pp-level-1">The Oxford Classification has not been validated for IgAV.</div><div class="pp-bullet pp-level-1">The International IgAN Prediction Tool is not designed for prognostication in IgAV.</div></div></div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">2.7</span>
+        <span class="chapter-title">Treatment</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title pp"><span class="icon">💡</span> Practice Points</div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.7.1.1: Considerations for the treatment of all patients with IgAV-associated nephritis (IgAVN) who do not have an RPGN:</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">Assess cardiovascular risk and commence appropriate interventions as necessary.</div><div class="pp-bullet pp-level-1">Give lifestyle advice, including information on smoking cessation, weight control, and exercise, as appropriate.</div><div class="pp-bullet pp-level-1">No specific dietary intervention has been shown to alter outcomes in IgAVN.</div><div class="pp-bullet pp-level-1">Treat to nationally agreed-upon blood pressure targets. KDIGO suggests treating to an SBP target of &lt;120 mm Hg measured using standardized office blood pressure measurement (Figure 8).</div><div class="pp-bullet pp-level-1">Treat with maximally tolerated dose of ACEi or ARB if proteinuria &gt;0.5 g/d.</div><div class="pp-bullet pp-level-1">Offer participation in a clinical trial if one is available.</div></div></div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.7.2.1: Considerations for the treatment of patients with IgAVN who are at high risk of progressive CKD despite maximal supportive care:</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">There is insufficient evidence to support the use of the Oxford Classification MEST-C score in determining whether immunosuppression should be commenced in patients with IgAVN.</div><div class="pp-bullet pp-level-1">The presence of crescents in the kidney biopsy is not in itself an automatic indication for commencement of immunosuppression.</div><div class="pp-bullet pp-level-1">In all patients in whom immunosuppression is being considered, a detailed discussion of the risks and benefits of each drug should be undertaken with the patient with a recognition that adverse treatment effects are more likely in patients with an eGFR &lt;50 ml/min per 1.73 m².</div><div class="pp-bullet pp-level-1">In those patients who wish to try immunosuppressive therapy, treatment with glucocorticoids is as described above for IgAN.</div></div></div>
+        </div>
+        <div class="section">
+            <div class="section-title rec"><span class="icon">⭐</span> Recommendations</div>
+            <div class="rec-card">
+                <span class="rec-id">2.7.1.1</span>
+                <div class="rec-main">
+                    <div class="rec-content">We recommend not using glucocorticoids to prevent nephritis in patients with isolated extrarenal IgAV <span class="grade-badge grade-1A">(1B)</span></div>
+                    <div class="rec-support"><div class="rec-support-block"><span class="rec-support-label">Basis</span>This recommendation puts a high value on the moderate-quality evidence demonstrating the risks of glucocorticoid use with no added benefit for preventing nephritis in IgAV.</div><div class="rec-support-block"><span class="rec-support-label">Key Information</span>Balance of benefits and harms. The lack of benefit and the well-documented risks associated with glucocorticoids meant the Work Group could not support its use in preventing nephritis in IgAV. Quality of evidence. This recommendation is based upon moderate-quality evidence derived from RCTs. RCTs that compared prednisone with placebo or supportive therapy in patients with IgAV have not reported on critical and important outcomes, such as all-cause mortality, kidney failure, and complete remission. There was moderate-quality evidence for the development and continuation of kidney disease, but there are concerns due to stu(inadequate allocation concealment) and imprecision with very few events (Supplementary Table S). Values and preferences. The Work Group judged that most patients would place high value on the potential toxicity of this drug and the lack of any clear benefit. Resource use and costs. None Considerations for implementation. None</div><div class="rec-support-block"><span class="rec-support-label">Rationale</span>There are no RCT data on the effectiveness of strategies to prevent the development of IgAVN in adults with IgAV. There is, however, a significant boprophylactic use of glucocorticoids in extrarenal IgAV does not reduce the incidence of kidney involvement. In an RCTof 352 children with IgAV, early treatment with prednisolone did not reduce the prevalence of proteinuria 12 months after disease onset. This finding was replicated in 171 children showing that early use of prednisolone did not prevent the development of nephritis. A meta-analysis of 5 RCTs in which 789 children were examined for the effects of shortduration glucocorticoids (2–4 weeks) on preventing persistent nephritis at 6 and 12 months after the presentation concluded that such treatment with glucocorticoid at presentation had no preventive effect on onset of persistent nephritis.</div></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="chapter">
+    <div class="chapter-header">
+        <span class="toggle-icon">▼</span>
+        <span class="chapter-id">2.8</span>
+        <span class="chapter-title">Special situations</span>
+    </div>
+    <div class="chapter-body">
+        <div class="section">
+            <div class="section-title pp"><span class="icon">💡</span> Practice Points</div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.8.1: IgAV with RPGN:</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">The potential risks and benefits of immunosuppression should be evaluated at the individual patient level and discussed with the patient.</div><div class="pp-bullet pp-level-1">Patients agreeing to treatment should be treated in accordance with the guidelines for AAV (Chapter 9).</div><div class="pp-bullet pp-level-1">IgAV with RPGN as well as other IgAVN may be associated with significant extrarenal involvement (pulmonary, gastrointestinal, and skin), which may dictate alternative immunosuppressive strategies.</div><div class="pp-bullet pp-level-1">There are insufficient data to determine the efficacy of plasma exchange in IgAVN with RPGN. However, uncontrolled case series describe the potential role for the addition of plasma exchange to glucocorticoid therapy to accelerate recovery in patients with lifeor organthreatening extrarenal complications of IgAV. Clinicians are referred to the guidelines of the American Society regarding plasma exchange for IgAV. </div></div></div>
+            <div class="pp-card"><div class="pp-title">Practice Point 2.8.1.1: For the purposes of this practice point, children are defined as those aged &lt;18 years. It is acknowledged that post-pubertal children in some respects may have a similar course and response to treatment as adults with IgAN, but there are insufficient data currently to recommend that they be managed as adults with IgAN. Indications for management of IgAVN in children have recently been published as the result of a European consortium initiative. Briefly:</div><div class="pp-bullets"><div class="pp-bullet pp-level-1">There are no data supporting the use of glucocorticoids to prevent nephritis in children with IgAV but mild or absent evidence of kidney involvement.</div><div class="pp-bullet pp-level-1">Children &gt;10 years of age more often present with nonnephrotic-range proteinuria and impaired kidney function, and they may suffer more chronic histologic lesions with delay in biopsy and delay in treatment longer than 30 days.</div><div class="pp-bullet pp-level-1">The majority of children who will develop nephritis will do so within 3 months of presentation. Urinary monitoring is necessary for ≥6 months and optimally 12 months from initial presentation of systemic disease.</div><div class="pp-bullet pp-level-1">Children with IgAVN and persistent proteinuria for &gt;3 months should be treated with an ACEi or ARB. A pediatric nephrologist should be consulted.</div><div class="pp-bullet pp-level-1">A kidney biopsy should be performed in children with nephrotic-range proteinuria, impaired GFR, or persistent moderate (&gt;1 g/d) proteinuria.</div><div class="pp-bullet pp-level-1">Oral prednisone/prednisolone or pulsed intravenous methylprednisolone should be used in children with mild or moderate IgAVN.</div><div class="pp-bullet pp-level-2">Children with IgAVN with nephrotic syndrome and/ or rapidly deteriorating kidney function are treated in the same way as those with rapidly progressive IgAN.</div><div class="pp-bullet pp-level-2">The Oxford Classification MEST-C score and the International IgAN Prediction Tool should be validated in IgAVN.</div><div class="pp-bullet pp-level-2">Unlike IgAN, there are currently few clinical trials of novel therapies in IgAVN. The BIOVAS trial (biologic agents in non-ANCA vasculitis) is perhaps the largest and will look at 3 different biologic drugs (infliximab, tocilizumab, and rituximab) in 140 patients (children and adults) recruited from 15 vasculitis centers in the United Kingdom and Ireland.</div><div class="pp-bullet pp-level-2">In light of preliminary observational data, suggesting a potential benefit with rituximab, we recommend a dedicated prospective RCT of rituximab in IgAV.</div><div class="pp-bullet pp-level-2">It is recommended that those agents currently being evaluated in IgAN should also be tested for safety and efficacy in IgAVN in adults and children.</div></div></div>
+        </div>
+    </div>
+</div>
+</div>
+<div class="report-footer">
+    Generated by KDIGO Guideline Extraction Pipeline · TKDKG
+</div>
+
+<script>document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.chapter-header').forEach(hdr => {
+        hdr.addEventListener('click', () => {
+            hdr.closest('.chapter').classList.toggle('collapsed');
+        });
+    });
+});
+</script>
+</body>
+</html>

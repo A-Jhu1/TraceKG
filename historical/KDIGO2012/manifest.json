@@ -1,29 +1,152 @@
 {
-  "schema_version": 1,
-  "snapshot": "KDIGO2012",
-  "source_year": 2012,
-  "source_guideline": "KDIGO 2012 Glomerulonephritis Guideline",
-  "status": "historical_independent_snapshot",
-  "files": [
-    {
-      "path": "historical/KDIGO2012/prompts/ner_csv_local_normalization_prompt.txt",
-      "sha256": "A45FCA5CDB07ACFEB945666E509BCBC890754BBDC1CB765BF8E5246674635108"
-    },
-    {
-      "path": "historical/KDIGO2012/prompts/re_assertion_extraction_prompt.txt",
-      "sha256": "71B59FE38E058BEC7A541256F60595555DBF6F46EFBB6976B7F5C512F3581260"
-    },
-    {
-      "path": "historical/KDIGO2012/prompts/re_condition_scope_extraction_prompt.txt",
-      "sha256": "FE85694B6E7DFC282542FFB9781F5B76A89E35BA6BCE0455DDC39248C1E707A3"
-    }
-  ],
-  "reproduction": {
-    "policy": "Run only with explicit historical input and output directories; never write into the active KDIGO2025 pipeline.",
-    "commands": [
-      "python scripts/build_ner.py --help",
-      "python scripts/build_re_llm.py --help",
-      "python scripts/materialize_kg.py --help"
-    ]
-  }
+    "schema_version":  1,
+    "snapshot":  "KDIGO2012",
+    "source_year":  2012,
+    "source_guideline":  "KDIGO 2012 Glomerulonephritis Guideline",
+    "status":  "historical_independent_snapshot",
+    "baseline_commit":  "e8ff109655f2a1348465524b1324709c9d6f5c67",
+    "files":  [
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/Docling/document_text_correction_plan.jsonl",
+                      "sha256":  "20DBD2D8EBD177BC2694D39B11AA33D7DB1650DFC1817B750E08B43C86A808BA",
+                      "rows":  4
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/Docling/document_text_quality_audit.jsonl",
+                      "sha256":  "A38EBA1C5B7997A6DA7C3BCF662D9E6A7AB7D9C93EF07E61E09E7827A3FD370D",
+                      "rows":  4
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/Docling/document_text_quality_report.json",
+                      "sha256":  "D8CF2A6C1D3F2AA96192DFB4A97978292B0F2355A14BF7F1C01E1192E38391FD"
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/Docling/KDIGO-2012-GN-Guideline-English_78-89_docling.md",
+                      "sha256":  "CE66F70645047DAA1349A149AB04CBBB10AACAE0892C1060E2B44A82D81227C9"
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/KG/kg_assertions.jsonl",
+                      "sha256":  "37D28C5F79A0AE5A9A2AC22106814C8F251100478A47EBB0B2D2272647916974",
+                      "rows":  27
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/KG/kg_claims.jsonl",
+                      "sha256":  "70E3A61988A5AE35CAF85D53AC64E29952BEC55CC25AD84A998FD9E048F12FE7",
+                      "rows":  24
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/KG/kg_condition_groups.jsonl",
+                      "sha256":  "C5E9AEDEC98410417F1E3677E94F15A8922735AE3E69C0FBEE704E9409FA4B08",
+                      "rows":  21
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/KG/kg_conditions.jsonl",
+                      "sha256":  "B61C9E34C800CB0DAC9D6F302588CF8DDCD88638E91D1C0A16B1E0D12D225374",
+                      "rows":  40
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/KG/kg_edges.jsonl",
+                      "sha256":  "4EE6AE82C5587F0980505BBD8A6D531789CA8B16D195EA734A71ECA52B3F6196",
+                      "rows":  191
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/KG/kg_entities.jsonl",
+                      "sha256":  "AEE8C01DBAE6C6579B0A0A331EAE80D79DDE85E46769E3FBFD0978F69240A101",
+                      "rows":  32
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/KG/kg_quality_report.jsonl",
+                      "sha256":  "FF72292E3CDCD0C54A084FD65C7C3D7945909E002255EE9055A9E25D180999E8",
+                      "rows":  6
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/NER/claims.jsonl",
+                      "sha256":  "A2C4FB12866E57B4DDB4A7E3A2F8AC131E6BB9A811516E4C806D23893AB890B0",
+                      "rows":  24
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/NER/mention_entity_map.jsonl",
+                      "sha256":  "BE3374117D984DFAFB23EFD54D1A3C6F12739F80EFF9A9EDBEE31AA93E86093F",
+                      "rows":  101
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/NER_review/.gitkeep",
+                      "sha256":  "01BA4719C80B6FE911B091A7C05124B64EEECE964E09C058EF8F9805DACA546B"
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/RE/claim_condition_group_links.jsonl",
+                      "sha256":  "2027E2C23D43AC1F7BA749F6467497E2ECA369C89A4B40F3C71C292DA00B4BC2",
+                      "rows":  21
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/RE/claim_entity_mentions.jsonl",
+                      "sha256":  "02499041D54C7BE94921D8EB8093B60EF22360C6383658A55D701F57C05493D0",
+                      "rows":  101
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/RE/condition_group_edges.jsonl",
+                      "sha256":  "45CB2555EA6972AFF490FFDE5F38A471E22FA636536AD6C109FEA3A7317860D3",
+                      "rows":  47
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/RE/condition_groups.jsonl",
+                      "sha256":  "0FFE92B7605A4AD1A6A9D786489BD03C5AF0659C71F34295810FDDF3C3F40CC7",
+                      "rows":  21
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/RE/conditions.jsonl",
+                      "sha256":  "864EB09B727984EAD8569EA5ADA2673155D7457C507951348672C364B67BD6E8",
+                      "rows":  40
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/RE/re_quality_report.jsonl",
+                      "sha256":  "758484A1A5E8F4E7343CDB3C8D5B618FB8C9800A8B000C9E1DA03C2718F7E832",
+                      "rows":  6
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/artifacts/RE/semantic_edges.jsonl",
+                      "sha256":  "6A52F928F0AFD669B7C7D3EA6210404BC0F388B090E6F09284498FC42DBEBD52",
+                      "rows":  27
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/inputs/KDIGO-2012-GN-Guideline-English_78-89_docling_mineru_corrected_result.json",
+                      "sha256":  "5C57C5079C1B059195CF265FB879DC7328807721618B0C7CF6BB9F628E8331D3"
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/inputs/KDIGO-2012-GN-Guideline-English_78-89_improved_llm_result.json",
+                      "sha256":  "563E7513F74F5A3566B4B9C883673630B27744887DA007745422974DAB96105B"
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/prompts/ner_csv_local_normalization_prompt.txt",
+                      "sha256":  "A45FCA5CDB07ACFEB945666E509BCBC890754BBDC1CB765BF8E5246674635108"
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/prompts/re_assertion_extraction_prompt.txt",
+                      "sha256":  "71B59FE38E058BEC7A541256F60595555DBF6F46EFBB6976B7F5C512F3581260"
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/prompts/re_condition_scope_extraction_prompt.txt",
+                      "sha256":  "FE85694B6E7DFC282542FFB9781F5B76A89E35BA6BCE0455DDC39248C1E707A3"
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/reports/KDIGO2012_docling_mineru_corrected_report.html",
+                      "sha256":  "95C390F853D95C3D15BAD78F7AA56F3794A35FD596BB2BD5E0CB979E393281D3"
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/reports/KDIGO-2012-GN-Guideline-English_78-89_improved_llm_report.html",
+                      "sha256":  "024EF0AFF6A86972DD1342178CF817ABCBAA3EBE623863A5FD0E38A896CBB066"
+                  },
+                  {
+                      "path":  "historical/KDIGO2012/reports/KDIGO-2012-GN-Guideline-English_78-89_with_entities_re.html",
+                      "sha256":  "0011F2FF5489BCCDEE4A08EF7485CE02C207AFAAE28F15990022ABC89D8A36D4"
+                  }
+              ],
+    "reproduction":  {
+                         "policy":  "Run only with explicit historical input and output directories; never write into the active KDIGO2025 pipeline.",
+                         "commands":  [
+                                          "python scripts/build_ner.py historical/KDIGO2012/inputs/KDIGO-2012-GN-Guideline-English_78-89_docling_mineru_corrected_result.json --version KDIGO2012 --output-dir historical/KDIGO2012/artifacts/NER --review-dir historical/KDIGO2012/artifacts/NER_review",
+                                          "python scripts/build_re_llm.py --version KDIGO2012 --ner-dir historical/KDIGO2012/artifacts/NER --output-dir historical/KDIGO2012/artifacts/RE",
+                                          "python scripts/materialize_kg.py --version KDIGO2012 --ner-dir historical/KDIGO2012/artifacts/NER --re-dir historical/KDIGO2012/artifacts/RE --output-dir historical/KDIGO2012/artifacts/KG"
+                                      ]
+                     }
 }
