@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "snapshot": "KDIGO2021",
+  "source_year": 2021,
+  "source_guideline": "KDIGO 2021 Glomerular Diseases Guideline",
+  "status": "historical_independent_snapshot",
+  "files": [
+    {
+      "path": "historical/KDIGO2021/prompts/ner_csv_local_normalization_prompt.txt",
+      "sha256": "6294589D1D9845877176B0AAE69C6D870E8726733CF9D245048AD00DD1AF062F"
+    },
+    {
+      "path": "historical/KDIGO2021/prompts/re_assertion_extraction_prompt.txt",
+      "sha256": "E434843D5448F9A351EFF4C350C5235330F0BA9E09920ABCB0D97E76E5DA3B87"
+    },
+    {
+      "path": "historical/KDIGO2021/prompts/re_condition_scope_extraction_prompt.txt",
+      "sha256": "154C114432C62C849D186B574FCA90940D1A349E700D304AC2C6B44F4C282A7C"
+    }
+  ],
+  "reproduction": {
+    "policy": "Run only with explicit historical input and output directories; never write into the active KDIGO2025 pipeline.",
+    "commands": [
+      "python scripts/build_ner.py --help",
+      "python scripts/build_re_llm.py --help",
+      "python scripts/materialize_kg.py --help"
+    ]
+  }
+}

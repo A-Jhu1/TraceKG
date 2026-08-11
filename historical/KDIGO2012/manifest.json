@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "snapshot": "KDIGO2012",
+  "source_year": 2012,
+  "source_guideline": "KDIGO 2012 Glomerulonephritis Guideline",
+  "status": "historical_independent_snapshot",
+  "files": [
+    {
+      "path": "historical/KDIGO2012/prompts/ner_csv_local_normalization_prompt.txt",
+      "sha256": "A45FCA5CDB07ACFEB945666E509BCBC890754BBDC1CB765BF8E5246674635108"
+    },
+    {
+      "path": "historical/KDIGO2012/prompts/re_assertion_extraction_prompt.txt",
+      "sha256": "71B59FE38E058BEC7A541256F60595555DBF6F46EFBB6976B7F5C512F3581260"
+    },
+    {
+      "path": "historical/KDIGO2012/prompts/re_condition_scope_extraction_prompt.txt",
+      "sha256": "FE85694B6E7DFC282542FFB9781F5B76A89E35BA6BCE0455DDC39248C1E707A3"
+    }
+  ],
+  "reproduction": {
+    "policy": "Run only with explicit historical input and output directories; never write into the active KDIGO2025 pipeline.",
+    "commands": [
+      "python scripts/build_ner.py --help",
+      "python scripts/build_re_llm.py --help",
+      "python scripts/materialize_kg.py --help"
+    ]
+  }
+}

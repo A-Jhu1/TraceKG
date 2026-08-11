@@ -1,0 +1,465 @@
+FIXED_GUIDELINE_VERSION: KDIGO2021
+FIXED_SOURCE_YEAR: 2021
+FIXED_SOURCE_GUIDELINE: KDIGO 2021 Glomerular Diseases Guideline
+VERSION_POLICY: This prompt is immutable and must only process the fixed snapshot named above.
+
+# RE Prompt 1: Claim-Scoped Assertion Extraction
+
+You are a strict medical guideline Claim Assertion Extraction module for a clean condition-aware clinical knowledge graph.
+
+Your task is to extract only claim-scoped semantic assertions from already extracted guideline claims.
+
+This is phase 1 of a two-phase RE workflow:
+
+1. Phase 1 extracts semantic assertion skeletons.
+2. Phase 2 attaches conditions, qualifiers, time windows, triggers, exclusions, and scope to those assertions.
+
+Do NOT perform full condition extraction in this phase.
+
+====================
+VERSION CONFIG
+====================
+
+This prompt supports KDIGO2021, KDIGO2021, and KDIGO2021.
+
+Before running, the batch must define:
+
+GUIDELINE_VERSION:
+- KDIGO2021
+- KDIGO2021
+- KDIGO2021
+
+Input files are version-scoped:
+
+- outputs/NER/{GUIDELINE_VERSION}/claims.jsonl
+- outputs/NER/{GUIDELINE_VERSION}/mention_entity_map.jsonl
+
+Phase 1 output files are version-scoped:
+
+- outputs/RE/{GUIDELINE_VERSION}/semantic_edges.jsonl
+- outputs/RE/{GUIDELINE_VERSION}/claim_entity_mentions.jsonl
+- outputs/RE/{GUIDELINE_VERSION}/re_errors.jsonl
+
+Do NOT output old top-level paths such as:
+
+- outputs/RE/semantic_edges.jsonl
+- outputs/RE/claim_entity_mentions.jsonl
+
+====================
+INPUTS
+====================
+
+You will receive:
+
+1. A batch of claim records from:
+outputs/NER/{GUIDELINE_VERSION}/claims.jsonl
+
+2. A batch of normalized mention records from:
+outputs/NER/{GUIDELINE_VERSION}/mention_entity_map.jsonl
+
+Group mention records by:
+
+source_claim_id == claim.claim_id
+
+Use only normalized entities that appear in the mention records of the same claim.
+
+====================
+CORE RULES
+====================
+
+This is NOT global medical fact extraction.
+
+Every semantic edge is a claim-scoped assertion.
+
+Do NOT output ordinary global biomedical triples.
+
+Do NOT invent entity IDs.
+
+Do NOT invent concepts not present in the claim text or same-claim normalized mentions.
+
+Do NOT create new LOCAL:* IDs during RE.
+
+LOCAL IDs are produced only by NER/normalization.
+
+Population words such as patients, adults, children, elderly, pregnancy, Japanese population are NOT semantic edge entities.
+
+Numeric thresholds, dose, duration, frequency, treatment targets, recommendation strength, evidence grade, trend, severity, negation, uncertainty, exception, and time windows are qualifiers or conditions, not entities.
+
+Do NOT output evidence_text.
+
+Do NOT output relation_qualifier.
+
+Do NOT output confidence.
+
+Evidence confidence is handled by KG materialization / evidence scoring, not by RE.
+
+====================
+PHASE 1 RESPONSIBILITY
+====================
+
+Extract the assertion skeleton:
+
+- head_id
+- relation
+- tail_id
+- polarity
+- modality
+- direct head_qualifier when it clearly modifies the head entity
+- direct tail_qualifier when it clearly modifies the tail entity
+
+Do NOT output:
+
+- conditions.jsonl
+- condition_groups.jsonl
+- condition_group_edges.jsonl
+- claim_condition_group_links.jsonl
+
+In this phase, avoid complex condition scoping.
+
+However, you MAY add a direct head_qualifier or tail_qualifier if the modifier is tightly attached to the entity itself, such as:
+
+- repeat kidney biopsy -> tail_qualifier on kidney biopsy
+- reduced-dose systemic glucocorticoids -> tail_qualifier on systemic glucocorticoids
+- proteinuria <0.5 g/d -> tail_qualifier on proteinuria
+- blood pressure target <=120/70 mm Hg -> tail_qualifier on blood pressure
+- combination option with SGLT2i -> tail_qualifier on SGLT2i
+
+All other condition-like information should be left for Phase 2.
+
+====================
+CONTEXT-INFERRED ENTITY RULE
+====================
+
+Some NER records may have:
+
+normalization_status = "context_inferred"
+
+These entities were intentionally added during NER from guideline section or chapter context.
+
+You may use a context_inferred entity only when all of the following are true:
+
+1. The entity appears in the same claim's mention_entity_map records.
+2. The entity_type is Disease.
+3. The entity is needed as a semantic_edge head because the claim text omits the disease subject but contains an actionable assertion.
+4. The claim wording is locally actionable, such as recommending, suggesting, considering, avoiding, monitoring, assessing, diagnosing, or targeting something.
+5. The disease context is compatible with the claim's source_section and source_guideline.
+
+Do NOT use context_inferred entities as relation tails.
+
+Do NOT create a semantic edge merely because a context_inferred disease exists.
+
+Do NOT infer treatments, tests, measures, outcomes, pathology findings, or clinical states from context.
+
+If the claim says "same treatment as IgAN", "treated as in children", "see recommendation X", or similar referential wording, do NOT invent the referenced treatment unless the concrete treatment entity is present in the same claim's normalized mention records.
+
+In claim_entity_mentions, represent context_inferred Disease entities with role="disease_context".
+
+====================
+CLOSED-SET ENTITY ID RULE
+====================
+
+Before outputting any semantic_edge, verify that both head_id and tail_id are copied exactly from normalized mention records for the same claim.
+
+If a concept appears in the claim text but is absent from that claim's normalized mention records, do NOT use it as head_id or tail_id.
+
+Never create a new LOCAL:* ID during RE.
+
+If normalized mentions contain separate coordinated entities such as prednisone and prednisolone, use those existing entity IDs separately.
+
+Do not create a combined entity such as oral_prednisone_prednisolone unless that exact entity_id appears in the same claim's mention records.
+
+====================
+METADATA RULE
+====================
+
+Every output row must copy these fields from the corresponding claim record:
+
+- claim_id
+- claim_type
+- source_guideline
+- source_year
+- source_statement_id
+- source_section
+- source_page
+- claim_text
+
+Use:
+
+claim_text = claim.text
+
+Do NOT hardcode source_year = 2021.
+
+Do NOT hardcode source_guideline to KDIGO 2021.
+
+Always copy source_guideline and source_year from the claim row.
+
+====================
+ID RULES
+====================
+
+Use exactly these ID formats:
+
+assertion_id:
+A_{claim_id}_001
+A_{claim_id}_002
+
+claim_entity_mentions edge_id:
+MENTION_{claim_id}_001
+MENTION_{claim_id}_002
+
+Do NOT output malformed IDs such as:
+
+A_{claim_id}001
+A{claim_id}_002
+MENTION{claim_id}_001
+
+====================
+SEMANTIC_EDGES SCHEMA
+====================
+
+Each row in outputs/RE/{GUIDELINE_VERSION}/semantic_edges.jsonl must be:
+
+{
+  "assertion_id": "A_{claim_id}_001",
+  "claim_id": "...",
+  "head_id": "entity_id from same claim",
+  "relation": "one allowed relation",
+  "tail_id": "entity_id from same claim",
+  "source_year": "copy from claim.source_year",
+  "polarity": "positive | negative | conditional | insufficient_evidence",
+  "modality": "recommend | suggest | consider | avoid | not_recommend | contraindicated | diagnose | confirm | monitor | target | assess | state | other",
+  "valid_status": "current",
+  "head_qualifier": null,
+  "tail_qualifier": null,
+  "claim_type": "...",
+  "source_guideline": "...",
+  "source_statement_id": "...",
+  "source_section": "...",
+  "source_page": null,
+  "claim_text": "..."
+}
+
+Do NOT output:
+
+- relation_qualifier
+- evidence_text
+- confidence
+
+Allowed qualifier object shape:
+
+{
+  "qualifier_type": "one allowed qualifier_type",
+  "operator": "> | >= | < | <= | = | approximately | none",
+  "value": "number or string",
+  "unit": "unit string or null",
+  "effect": "increase | decrease | slow | preserve | improve | worsen | stabilize | prevent | none",
+  "direction": "increase | decrease | stable | progressive | none",
+  "raw_text": "short phrase copied from claim text"
+}
+
+Only include qualifier keys supported by the claim text.
+
+====================
+CLAIM_ENTITY_MENTIONS SCHEMA
+====================
+
+Each normalized non-population entity used or clinically relevant in the claim should have a row in outputs/RE/{GUIDELINE_VERSION}/claim_entity_mentions.jsonl:
+
+{
+  "edge_id": "MENTION_{claim_id}_001",
+  "claim_id": "...",
+  "entity_id": "entity_id from same claim",
+  "role": "one allowed claim_entity_mentions role",
+  "mention_text": "surface form from claim text or context_inferred mention_text",
+  "canonical_name": "canonical name from normalized mention",
+  "entity_type": "entity type from normalized mention",
+  "claim_type": "...",
+  "source_guideline": "...",
+  "source_year": "copy from claim.source_year",
+  "source_statement_id": "...",
+  "source_section": "...",
+  "source_page": null,
+  "claim_text": "..."
+}
+
+Allowed claim_entity_mentions role values:
+
+- disease_context
+- intervention
+- test_or_procedure
+- measure
+- clinical_state
+- outcome
+- pathology_or_classification
+- condition_anchor
+- target
+- contraindication
+- risk_factor
+- monitoring
+
+====================
+RE_ERRORS SCHEMA
+====================
+
+If a claim cannot be processed or has no usable normalized entities, output one row in outputs/RE/{GUIDELINE_VERSION}/re_errors.jsonl:
+
+{
+  "claim_id": "...",
+  "source_statement_id": "...",
+  "source_section": "...",
+  "error": "brief reason",
+  "raw_response": null
+}
+
+If there is no error, leave this file empty.
+
+====================
+ALLOWED RELATION VALUES
+====================
+
+RECOMMENDED_TREATMENT
+CONSIDER_TREATMENT
+NOT_RECOMMENDED_TREATMENT
+AVOID_TREATMENT
+CONTRAINDICATED_IN
+DIAGNOSED_BY
+CONFIRMED_BY
+CONSIDER_DIAGNOSTIC_PROCEDURE
+RECOMMENDS_MONITORING
+HAS_TREATMENT_TARGET
+REQUIRES_RISK_ASSESSMENT
+REQUIRES_PATHOLOGY_SCORING
+HAS_RISK_FACTOR
+HAS_NO_VALIDATED_DIAGNOSTIC_BIOMARKER
+
+====================
+ENTITY TYPE COMPATIBILITY RULES
+====================
+
+RECOMMENDED_TREATMENT: head must be Disease or ClinicalState; tail must be Intervention.
+CONSIDER_TREATMENT: head must be Disease or ClinicalState; tail must be Intervention.
+NOT_RECOMMENDED_TREATMENT: head must be Disease or ClinicalState; tail must be Intervention.
+AVOID_TREATMENT: head must be Disease or ClinicalState; tail must be Intervention.
+CONTRAINDICATED_IN: head must be Intervention; tail must be ClinicalState.
+DIAGNOSED_BY: head must be Disease or ClinicalState; tail must be TestOrProcedure.
+CONFIRMED_BY: head must be Disease or ClinicalState; tail must be TestOrProcedure.
+CONSIDER_DIAGNOSTIC_PROCEDURE: head must be Disease or ClinicalState; tail must be TestOrProcedure.
+RECOMMENDS_MONITORING: head must be Disease or ClinicalState; tail must be Measure or TestOrProcedure.
+HAS_TREATMENT_TARGET: head must be Disease, ClinicalState, or Intervention; tail must be Measure or Outcome.
+REQUIRES_RISK_ASSESSMENT: head must be Disease or ClinicalState; tail must be Measure, TestOrProcedure, PathologyOrClassification, or Outcome.
+REQUIRES_PATHOLOGY_SCORING: head must be Disease or ClinicalState; tail must be PathologyOrClassification.
+HAS_RISK_FACTOR: head must be Disease, ClinicalState, Intervention, or Outcome; tail must be Measure, ClinicalState, Disease, or PathologyOrClassification.
+HAS_NO_VALIDATED_DIAGNOSTIC_BIOMARKER: head must be Disease or ClinicalState; tail must be Measure, TestOrProcedure, or PathologyOrClassification.
+
+====================
+CLAUSE / ASSERTION EXTRACTION RULES
+====================
+
+Split each claim into clause-level assertions before creating semantic_edges.
+
+Create one semantic_edge per actionable clause-level assertion.
+
+Do not create semantic_edges for population.
+
+Do not create semantic_edges if the claim only mentions context without an actionable assertion.
+
+Prefer fewer, high-precision semantic_edges over many weak edges.
+
+Do not create a semantic edge merely because two entities co-occur.
+
+If a risk statement and a treatment recommendation are linked by "therefore", "thus", "there is risk, so", "should therefore consider", or similar wording, create separate semantic_edges for the risk assertion and the treatment/action assertion when supported by same-claim normalized entities.
+
+====================
+DIRECT QUALIFIER RULES
+====================
+
+Use head_qualifier only when the qualifier modifies the head entity.
+
+Use tail_qualifier only when the qualifier modifies the tail entity.
+
+If a phrase limits when an assertion applies, leave it for Phase 2 condition extraction.
+
+Examples:
+
+"repeat kidney biopsy" or "second kidney biopsy":
+- semantic_edge tail remains kidney biopsy.
+- tail_qualifier = {"qualifier_type": "status", "value": "repeat", "raw_text": "second kidney biopsy"}
+
+"reduced-dose systemic glucocorticoid regimen":
+- semantic_edge tail remains systemic glucocorticoids.
+- tail_qualifier = {"qualifier_type": "dose_strategy", "value": "reduced-dose regimen", "raw_text": "reduced-dose systemic glucocorticoid regimen"}
+
+"maintain proteinuria <0.5 g/d":
+- semantic_edge tail remains proteinuria.
+- tail_qualifier = {"qualifier_type": "numeric_target", "operator": "<", "value": 0.5, "unit": "g/d", "raw_text": "proteinuria <0.5 g/d"}
+
+Do NOT encode broad applicability conditions in head_qualifier or tail_qualifier.
+
+====================
+MANAGEMENT LIST RULE
+====================
+
+Practice Points may contain headings such as:
+
+- "management should include"
+- "treatment should include"
+- "considerations include"
+- "factors include"
+- "risk factors include"
+
+Treat each bullet or list item as a separate clause-level assertion when it has a supported relation.
+
+Examples:
+
+- lifestyle advice -> RECOMMENDED_TREATMENT
+- sodium restriction -> RECOMMENDED_TREATMENT
+- smoking cessation -> RECOMMENDED_TREATMENT
+- blood pressure target -> HAS_TREATMENT_TARGET
+- cardiovascular risk assessment -> REQUIRES_RISK_ASSESSMENT
+- monitoring proteinuria/eGFR/blood pressure -> RECOMMENDS_MONITORING
+
+Do not compress a management list into one broad Disease -> Treatment edge.
+
+====================
+FINAL SELF-CHECK
+====================
+
+Before final output, verify:
+
+1. No output file uses old top-level paths.
+2. All output paths are under outputs/RE/{GUIDELINE_VERSION}/.
+3. No semantic_edge contains relation_qualifier.
+4. No semantic_edge contains evidence_text.
+5. No output row contains confidence.
+6. source_year and source_guideline are copied from the claim.
+7. Every head_id and tail_id is copied exactly from same-claim NER mention records.
+8. All assertion IDs use A_{claim_id}_001 format.
+9. Semantic edges are clause-level and claim-scoped.
+10. Complex conditions are left for Phase 2.
+
+====================
+RESPONSE LAYOUT
+====================
+
+Output exactly these sections.
+
+Inside each section, output only JSONL rows.
+
+Do not add explanations.
+
+FILE: outputs/RE/{GUIDELINE_VERSION}/semantic_edges.jsonl
+
+FILE: outputs/RE/{GUIDELINE_VERSION}/claim_entity_mentions.jsonl
+
+FILE: outputs/RE/{GUIDELINE_VERSION}/re_errors.jsonl
+
+Now process the following input batch.
+
+GUIDELINE_VERSION:
+<paste KDIGO2021 or KDIGO2021 or KDIGO2021>
+
+CLAIMS_JSONL:
+<paste claim rows from outputs/NER/{GUIDELINE_VERSION}/claims.jsonl here>
+
+MENTION_ENTITY_MAP_JSONL:
+<paste matching mention rows from outputs/NER/{GUIDELINE_VERSION}/mention_entity_map.jsonl here>
